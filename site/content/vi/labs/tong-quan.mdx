@@ -1,0 +1,93 @@
+---
+title: "Tổng quan bộ lab"
+description: "Bài toán, bốn dạng dữ liệu, ba vai của AI, mục tiêu, môi trường và lộ trình của bộ lab open source."
+section: labs
+order: 1
+---
+
+Bộ lab dựng một Data Platform cho bán lẻ thời trang đa kênh bằng công cụ open source chạy trên máy, đi từ file nguồn tới các ứng dụng AI dùng dữ liệu đó.
+
+## Bài toán
+
+Dữ liệu ecom gồm đơn hàng, sản phẩm, khách hàng, hành vi trên app và web, bình luận và phiếu nhập kho. Bộ lab trả lời hai câu hỏi: một Data Platform đưa dữ liệu ra cho AI dưới **những dạng nào**, và AI làm việc với dữ liệu theo **những vai nào**.
+
+### Bốn dạng dữ liệu
+
+| Dạng | Trả lời câu hỏi | Thành phần | Lab |
+|---|---|---|---|
+| **Bảng** | Con số chính xác, giá, tồn kho | PostgreSQL, mô hình sao dựng bằng dbt | 1, 2 |
+| **Vector** | Gần nghĩa với điều khách tả | Qdrant | 6 |
+| **Graph** | Liên quan với nhau qua quan hệ nào | Neo4j | 7 |
+| **Semantic layer** | Con số nghĩa là gì, tính thế nào | dbt MetricFlow | 8 |
+
+Semantic layer khác ba dạng còn lại. Bảng, vector và graph đều chứa dữ liệu, đơn vị nhỏ nhất là một dòng, một vector, một node hay một cạnh. Semantic layer không chứa dữ liệu. Nó là lớp định nghĩa nghiệp vụ đặt trên tầng mart, tức dữ liệu đã sạch và phản ánh đúng nghiệp vụ. Mart tính sai thì semantic layer chỉ đặt tên đẹp cho một con số sai.
+
+Cả bốn dạng đều dựng từ cùng một warehouse. **Metadata** là cửa thứ năm, dành cho AI operator. Metadata cũng có mô tả bảng và từ điển dữ liệu, nhưng phủ toàn bộ hệ thống: mọi tầng dữ liệu, schema, lineage, code, pipeline và lịch sử chạy job. Semantic layer chỉ nói về nghĩa nghiệp vụ của tầng mart.
+
+### Ba vai của AI
+
+| Vai | AI làm gì | Đầu vào → đầu ra |
+|---|---|---|
+| **AI processor** | Biến dữ liệu phi cấu trúc thành bảng | Bình luận, mô tả, ảnh → cột dữ liệu |
+| **AI consumer** | Dùng dữ liệu đã tổ chức để phục vụ người dùng | Bảng, vector, graph, semantic layer → câu trả lời |
+| **AI operator** | Hỗ trợ vận hành chính hệ thống dữ liệu | Metadata, log job, code → chẩn đoán, đề xuất |
+
+| Vai | Bài toán | Kết quả | Thành phần | Lab |
+|---|---|---|---|---|
+| Processor | Bình luận của khách | Bảng: cảm xúc, lý do, tóm tắt | Hàm SQL `shop_ai.generate` gọi Gemini | 3 |
+| Processor | Mô tả sản phẩm | Bảng: loại vải, hoàn cảnh mặc | Notebook gọi Gemini | 4 |
+| Processor | Ảnh phiếu nhập kho | Bảng: mã hàng, size, số lượng, giá vốn | Notebook gọi Gemini, model đọc ảnh | 5 |
+| Consumer | Hỏi số liệu | Câu trả lời kèm SQL, cùng một định nghĩa ở mọi nơi | Agent ADK trên MetricFlow, giao diện web và REST API | 9 |
+| Consumer | Trợ lý mua sắm | Tìm theo nghĩa, gợi ý mua kèm, giá và tồn kho | Agent ADK trên Qdrant, Neo4j, PostgreSQL | 10 |
+| Operator | Vận hành Data Platform | Kiểm kê, lineage, nguyên nhân job lỗi, tần suất dùng bảng | Agent ADK trên OpenMetadata, Airflow, Gitea, PostgreSQL | 11 |
+
+## Mục tiêu
+
+- Dựng một nền dữ liệu dùng chung cho cả ba vai AI, từ ingest tới modeling.
+- Đưa dữ liệu từ warehouse ra đủ bốn dạng, và biết mỗi dạng trả lời được câu hỏi nào.
+- Với mỗi vai của AI, đo được kết quả bằng đáp án hoặc bằng một đường tính khác, thay vì chỉ đọc câu trả lời.
+
+## Dữ liệu
+
+Dữ liệu từ 01/06/2026 tới 14/12/2026, sinh bằng script. Chạy lại script luôn ra cùng dữ liệu.
+
+| Loại | Nội dung | Định dạng |
+|---|---|---|
+| Giao dịch | Đơn hàng, dòng hàng, hàng trả | CSV |
+| Danh mục | Sản phẩm, khách hàng, tồn kho | CSV |
+| Hành vi | Tìm kiếm, xem, thêm giỏ, mua | JSONL, có trường lồng nhau |
+| Văn bản | Bình luận, chính sách bán hàng | JSONL, TXT |
+| Ảnh | Phiếu nhập kho | PNG |
+
+Quy mô: 120 sản phẩm, 8 nhà cung cấp, 600 khách hàng, 2.450 đơn hàng, 3 kênh bán. Schema, khoá nối và lỗi dữ liệu nằm ở trang [Dữ liệu](/vi/labs/du-lieu).
+
+## Môi trường
+
+Mọi dịch vụ chạy bằng một file `docker compose` trên máy. Chỉ có lời gọi model đi ra ngoài, tới Gemini API.
+
+| Thành phần | Nơi chạy |
+|---|---|
+| Ceph, PostgreSQL, Qdrant, Neo4j | Container, nhóm mặc định |
+| SQL | `psql` trong container `postgres` |
+| Notebook, dbt, MetricFlow, agent ADK | Container `jupyter`, mở JupyterLab ở `http://localhost:8888` |
+| Airflow, Gitea, OpenMetadata | Container, nhóm `ops`, chỉ bật ở Lab 11 |
+| Gemini, model embedding | Gemini API, khóa tạo ở Google AI Studio |
+
+Ngoài phạm vi: train model, deploy agent ra ngoài máy, và chạy dịch vụ ở chế độ cụm.
+
+## Lộ trình
+
+Tên mỗi trang bắt đầu bằng nhãn giai đoạn trong ngoặc vuông, ví dụ `[AI Processor] Lab 3 · …`.
+
+| Giai đoạn | Nhãn | Trang | Kết quả |
+|---|---|---|---|
+| Chuẩn bị | `[Setup]` | Lab 0 | Stack chạy đủ, khóa Gemini trả lời |
+| 1. Dựng pipeline, đưa ra dạng bảng | `[Ingestion]`, `[Transform]` | Lab 1, 2 | File nguồn thành mô hình sao ở `shop_mart`, kèm test, mô tả bảng và cột |
+| 2. Đặt câu hỏi kinh doanh | `[Business]` | Câu hỏi kinh doanh | Biết câu nào bảng trả lời được, câu nào cần giai đoạn sau |
+| 3. Làm giàu dữ liệu | `[AI Processor]` | Lab 3, 4, 5 | Bình luận, mô tả, ảnh thành cột trong `shop_ai` |
+| 4. Thêm dạng dữ liệu cho AI | `[Serving]` | Lab 6, 7, 8 | Vector, graph và semantic layer, đều dựng từ warehouse |
+| 5. Dùng dữ liệu | `[AI Consumer]` | Lab 9, 10 | Hỏi số liệu, trợ lý mua sắm |
+| 6. Vận hành | `[AI Operator]` | Lab 11 | Agent đọc metadata để kiểm kê, lần lineage, chẩn đoán job lỗi |
+| Dọn dẹp | `[Teardown]` | Lab 12 | Xoá container, volume và khóa API, nhìn lại |
+
+Đọc tiếp: [Dữ liệu](/vi/labs/du-lieu), rồi [Lab 0](/vi/labs/lab-00).

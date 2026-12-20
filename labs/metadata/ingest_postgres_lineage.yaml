@@ -1,0 +1,23 @@
+# Lab 11: OpenMetadata dựng lineage từ định nghĩa view và từ lịch sử câu lệnh (pg_stat_statements).
+source:
+  type: postgres-lineage
+  serviceName: shop_postgres
+  serviceConnection:
+    config:
+      type: Postgres
+      hostPort: postgres:5432
+      username: lab
+      authType: {password: lab}
+      database: shop
+  sourceConfig:
+    config:
+      type: DatabaseLineage
+      queryLogDuration: 1
+      schemaFilterPattern:
+        includes: ["^shop_.*"]
+sink: {type: metadata-rest, config: {}}
+workflowConfig:
+  openMetadataServerConfig:
+    hostPort: http://openmetadata:8585/api
+    authProvider: openmetadata
+    securityConfig: {jwtToken: __OM_TOKEN__}

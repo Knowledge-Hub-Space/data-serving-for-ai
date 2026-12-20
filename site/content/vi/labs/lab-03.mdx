@@ -1,0 +1,113 @@
+---
+title: "[AI Processor] Lab 3 · Hàm AI trong SQL: bình luận thành bảng"
+description: "Tự viết hàm SQL gọi Gemini bằng PL/Python, rồi biến 563 bình luận tự do thành cột cảm xúc, lý do và tóm tắt trong PostgreSQL."
+section: labs
+order: 8
+---
+
+## Mục đích
+
+Lab 3, 4 và 5 là giai đoạn làm giàu dữ liệu. AI processor biến dữ liệu phi cấu trúc thành cột có cấu trúc, lưu trong warehouse, để phân tích được như mọi bảng khác:
+
+| Lab | Dữ liệu | Cách làm |
+|---|---|---|
+| 3 | Bình luận, văn bản | Hàm `shop_ai.generate` trong câu SQL |
+| 4 | Mô tả sản phẩm, văn bản | Notebook gọi Gemini, tự lo từng bước |
+| 5 | Phiếu nhập kho, ảnh | Notebook gọi Gemini, model đọc được ảnh |
+
+Bình luận của khách là văn bản tự do, có câu gõ không dấu, nên không `GROUP BY` được. Cột `reason_code` của hàng trả phần lớn là `khac`. Bài này chuyển mỗi bình luận thành một dòng dữ liệu:
+
+| Cột | Nguồn |
+|---|---|
+| review_id, product_id, rating, review_text | Có sẵn |
+| cam_xuc | AI đọc: `tich_cuc`, `tieu_cuc`, `trung_tinh` |
+| ly_do | AI đọc: `chat_size`, `ra_mau`, `giao_hang`, `chat_luong`, `hai_long` |
+| tom_tat | AI viết, tối đa 10 từ |
+
+## Hàm AI trong SQL
+
+PostgreSQL không có sẵn hàm gọi LLM. Bài này **tự viết hàm đó** trong `sql/03_ai_function.sql`, bằng PL/Python, một ngôn ngữ viết hàm của PostgreSQL. Một hàm AI trong SQL phải lo những việc sau:
+
+| Việc | Trong `shop_ai.generate` |
+|---|---|
+| Gửi prompt | `requests.post` tới Gemini API, khóa lấy từ biến môi trường `GEMINI_API_KEY` của container PostgreSQL |
+| Ép kết quả theo schema | `responseMimeType: application/json` và `responseSchema` truyền vào dạng `jsonb`, có `enum` cho từng nhãn |
+| Kết quả ổn định | `temperature: 0` |
+| Giới hạn số lời gọi | Gặp mã `429` thì chờ đúng `retryDelay` API trả về, gọi lại tối đa 6 lần |
+| Lỗi không làm hỏng cả câu SQL | Trả `{"error": "..."}` thay vì ném lỗi, để dòng đó được chạy lại sau |
+| Không dùng lại kết quả cũ | Hàm khai báo `VOLATILE`: mỗi lần gọi là một lần gọi model |
+
+PL/Python là ngôn ngữ **untrusted**: hàm chạy với quyền của tiến trình PostgreSQL, gọi được mạng. Chỉ superuser tạo được hàm loại này.
+
+## Các bước
+
+**1. Thử prompt trong Google AI Studio.** Mở [AI Studio](https://aistudio.google.com/prompts/new_chat), chọn đúng model trong `GEMINI_MODEL`, dán prompt ở `sql/03a_review_to_table.sql` cùng ba, bốn bình luận trong `data/raw/reviews`. Sửa prompt ở đây nhanh hơn sửa trong SQL.
+
+**2. Tạo hàm.**
+
+```bash
+docker compose exec -T postgres psql -U lab -d shop -f - < sql/03_ai_function.sql
+```
+
+Thử một câu:
+
+```sql
+SELECT shop_ai.generate('Bình luận: "ao mac 1 lan da phai mau". Cảm xúc là gì?',
+  '{"type": "object", "properties": {"cam_xuc": {"type": "string", "enum": ["tich_cuc", "tieu_cuc"]}}}');
+```
+
+**3. Nạp đáp án để chấm điểm.** Đáp án do người gán, chỉ dùng để chấm, không đưa vào prompt.
+
+```bash
+docker compose exec jupyter python scripts/load_truth.py review_truth
+```
+
+**4. Đọc `sql/03a_review_to_table.sql`.** File làm ba việc: chép bình luận **chưa** xử lý ra bảng `review_todo`, gọi Gemini trên đúng bảng đó, ghi kết quả bằng `MERGE`. Số sao không đưa vào prompt, để so được sao với lời bình.
+
+**5. Chạy thử 20 bình luận rồi chấm.**
+
+```bash
+docker compose exec -T postgres psql -U lab -d shop -f - < sql/03a_review_to_table.sql
+docker compose exec -T postgres psql -U lab -d shop -f - < sql/03b_review_check.sql
+```
+
+**6. Xem các câu sai và sửa prompt** nếu cần. Muốn chấm lại từ đầu thì xoá bảng `shop_ai.review_insight` trước.
+
+**7. Chạy thêm một lô 100 bình luận.** Đổi `LIMIT 20` thành `LIMIT 100` rồi chạy lại file. Chỉ những bình luận chưa xử lý, hoặc lần trước bị lỗi, mới gọi model. Mỗi lần chạy ghi kết quả ngay, nên lô sau hỏng thì lô trước vẫn còn.
+
+Bộ lab chấm trên mẫu 120 bình luận đầu tiên để vừa hạn mức của khóa miễn phí. Muốn xử lý cả 563 bình luận thì chạy lặp lô 100 tới khi `review_todo` còn 0 dòng.
+
+## Tự kiểm tra
+
+Lần chạy thử dùng model `gemini-3.1-flash-lite`, mẫu 120 bình luận.
+
+| Kiểm tra | Kết quả |
+|---|---|
+| Lô thử 20 bình luận | Khoảng 1 phút, đúng 20 trên 20 |
+| Lô 100 bình luận | Khoảng 6 phút, 0 dòng lỗi |
+| `review_insight` | 120 dòng, cột `error` trống |
+| `ly_do` đúng so với đáp án | 100% |
+| `cam_xuc` đúng so với đáp án | 100% |
+
+- Câu "lý do bị chê theo nhà cung cấp" của `03b_review_check.sql`: Quần jean của NCC04 đứng đầu với 7 bình luận `chat_size`. Áo thun của NCC07 có bình luận `ra_mau`. Cùng hướng với đáp án trên toàn bộ dữ liệu: NCC04 có 32 bình luận chê chật, NCC07 có 12 bình luận chê phai màu.
+- Trong mẫu có 1 bình luận cho 5 sao nhưng phàn nàn giao chậm, RV0041. Cột `cam_xuc` bắt được, cột `rating` thì không. Toàn bộ dữ liệu có 15 bình luận như vậy.
+- Đặt mục tiêu trước khi xem kết quả, ví dụ 90%, rồi đọc từng câu sai.
+
+Kết quả dùng ở đâu: semantic layer ở Lab 8 đọc bảng này qua model `fct_review`, agent ở Lab 9 dùng để giải thích vì sao một nhà cung cấp bị trả hàng nhiều.
+
+## Dễ sai
+
+- Gọi hàm AI trong câu có `JOIN` hoặc `LIMIT`. Số dòng thật sự gửi tới model có thể khác dự tính. Vì vậy các dòng cần xử lý được ghi ra `review_todo` trước.
+- Đặt hàm AI trong view. Mỗi lần truy vấn view là một lần gọi model.
+- Khai báo hàm `IMMUTABLE` hoặc `STABLE`. PostgreSQL được phép dùng lại kết quả cũ thay vì gọi model.
+- Ghi đè bình luận gốc. Luôn giữ `review_text` cạnh nhãn của AI để kiểm tra lại được.
+- Sửa `labs/.env` mà không tạo lại container `postgres`. Hàm đọc khóa từ biến môi trường của tiến trình PostgreSQL.
+
+## Nguồn
+
+- [PL/Python](https://www.postgresql.org/docs/17/plpython.html)
+- [Gemini API: structured output](https://ai.google.dev/gemini-api/docs/structured-output)
+- [Gemini API: giới hạn số lời gọi](https://ai.google.dev/gemini-api/docs/rate-limits)
+- [Hàm VOLATILE, STABLE, IMMUTABLE](https://www.postgresql.org/docs/17/xfunc-volatility.html)
+
+Đọc tiếp: [Lab 4](/vi/labs/lab-04).

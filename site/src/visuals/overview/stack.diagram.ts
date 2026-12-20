@@ -1,0 +1,60 @@
+import { defineDiagram } from "@docframes/diagram/validate"
+
+/** Bức tranh tổng thể: thành phần open source nào giữ vai trò nào trong Data Platform cho AI. */
+const n = (col: number, row: number) => ({ col, row })
+
+export const stack = defineDiagram({
+  schemaVersion: 1,
+  id: "oss-stack",
+  title: "Data Platform cho AI bằng công cụ open source",
+  description:
+    "File vào Ceph, nạp vào PostgreSQL và dbt dựng tầng mart. Gemini làm AI processor. Từ warehouse dựng ra vector trong Qdrant, graph trong Neo4j và semantic layer bằng MetricFlow. Agent ADK dùng các dạng đó. OpenMetadata gom metadata cho agent vận hành.",
+  layout: { mode: "grid" },
+  groups: [
+    { id: "dp", label: "Nền dữ liệu" },
+    { id: "proc", label: "AI processor" },
+    { id: "shape", label: "Dạng dữ liệu cho AI" },
+    { id: "cons", label: "AI consumer" },
+    { id: "ops", label: "Vận hành" },
+  ],
+  nodes: [
+    { id: "ceph", kind: "storage", label: "Ceph", sublabel: "RGW · S3 API", group: "dp", pos: n(0, 0.5),
+      explanation: "Giữ file nguồn, ảnh phiếu nhập và kết quả AI dạng JSONL. Ứng dụng chỉ gọi S3 API." },
+    { id: "pg", kind: "storage", label: "PostgreSQL", sublabel: "raw · stg · mart", group: "dp", pos: n(0, 2), emphasis: true,
+      explanation: "Warehouse của bộ lab. dbt dựng staging, mart và ghi mô tả cho bảng, cột. Mọi dạng dữ liệu khác dựng từ đây." },
+    { id: "gemini", kind: "service", label: "Gemini API", sublabel: "văn bản · ảnh · embedding", group: "proc", pos: n(1.5, 1.2),
+      explanation: "Model gọi qua API, không tự host. Dữ liệu gửi đi sẽ rời khỏi hạ tầng của công ty." },
+    { id: "nb", kind: "compute", label: "Notebook, hàm SQL", sublabel: "JupyterLab · Postgres", group: "proc", pos: n(1.5, 2.4),
+      explanation: "Lab 3 tự viết hàm SQL gọi Gemini. Lab 4 và Lab 5 là notebook sáu bước: load, prompt, gọi model, xử lý kết quả, lưu file, nạp bảng." },
+    { id: "qdrant", kind: "storage", label: "Qdrant", sublabel: "vector", group: "shape", pos: n(3, 0.8),
+      explanation: "Vector database. Vector do bước đồng bộ tạo bằng model embedding rồi ghi vào." },
+    { id: "neo4j", kind: "storage", label: "Neo4j", sublabel: "graph · Cypher", group: "shape", pos: n(3, 2),
+      explanation: "Graph database riêng. Node và cạnh được chép từ mart sang, nên cần job đồng bộ." },
+    { id: "mf", kind: "concept", label: "MetricFlow", sublabel: "semantic layer", group: "shape", pos: n(3, 3.2),
+      explanation: "Định nghĩa metric và dimension trong YAML của dbt. MetricFlow sinh SQL, nên cùng câu hỏi luôn ra cùng một con số." },
+    { id: "agent", kind: "compute", label: "Agent ADK", sublabel: "Gemini", group: "cons", pos: n(4.5, 2),
+      explanation: "Trợ lý mua sắm và agent hỏi số liệu. Mỗi tool đọc một dạng dữ liệu." },
+    { id: "airflow", kind: "compute", label: "Airflow · Gitea", sublabel: "điều phối · code", group: "ops", pos: n(0, 4.4),
+      explanation: "Airflow chạy pipeline theo lịch. Gitea giữ code dbt, DAG và notebook." },
+    { id: "om", kind: "storage", label: "OpenMetadata", sublabel: "catalog · lineage · MCP", group: "ops", pos: n(1.5, 4.4),
+      explanation: "Gom metadata từ PostgreSQL, dbt và Airflow. Có MCP server cho agent." },
+    { id: "opsagent", kind: "compute", label: "Agent vận hành", sublabel: "chỉ đọc", group: "ops", pos: n(3, 4.4),
+      explanation: "Đọc metadata để kiểm kê, lần lineage, tìm nguyên nhân task lỗi. Không tự sửa." },
+  ],
+  edges: [
+    { from: "ceph", to: "pg", variant: "data", label: "Lab 1, 2" },
+    { from: "pg", to: "nb", variant: "data", label: "Lab 3, 4" },
+    { from: "ceph", to: "nb", variant: "data", label: "Lab 5" },
+    { from: "nb", to: "gemini", variant: "control" },
+    { from: "nb", to: "pg", variant: "data" },
+    { from: "pg", to: "qdrant", variant: "data", label: "Lab 6" },
+    { from: "pg", to: "neo4j", variant: "data", label: "Lab 7" },
+    { from: "pg", to: "mf", variant: "data", label: "Lab 8" },
+    { from: "qdrant", to: "agent", variant: "data", label: "Lab 10" },
+    { from: "neo4j", to: "agent", variant: "data" },
+    { from: "mf", to: "agent", variant: "data", label: "Lab 9" },
+    { from: "airflow", to: "om", variant: "dashed" },
+    { from: "pg", to: "om", variant: "dashed" },
+    { from: "om", to: "opsagent", variant: "control", label: "Lab 11" },
+  ],
+})

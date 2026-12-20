@@ -1,0 +1,97 @@
+# Lab 8: semantic layer. Năm thành phần lõi:
+#   1. entity và grain   → entities, mỗi semantic model một entity primary
+#   2. relationship      → entity foreign: cùng tên entity ở hai model thì MetricFlow tự biết cách join
+#   3. dimension         → dimensions, gồm chiều thời gian
+#   4. metric            → measures ở đây, metrics ở metrics.yml
+#   5. từ vựng           → labs/semantic/glossary.csv, agent ở Lab 9 đọc
+semantic_models:
+  - name: order_item
+    description: >-
+      Entity dòng hàng. Grain: mỗi dòng là một sản phẩm trong một đơn hàng, khoá là (order_id, line_no).
+    model: ref('fct_order_item')
+    defaults:
+      agg_time_dimension: order_date
+    entities:
+      - name: order_item
+        type: primary
+        expr: order_id || '-' || line_no
+      - name: product      # nhiều dòng hàng về một sản phẩm
+        type: foreign
+        expr: product_id
+      - name: customer
+        type: foreign
+        expr: customer_id
+    dimensions:
+      - name: order_date
+        description: Chiều thời gian. Ngày đặt hàng.
+        type: time
+        type_params:
+          time_granularity: day
+      - name: channel
+        description: "Kênh bán: app, web, store (cửa hàng)."
+        type: categorical
+      - name: status
+        description: "delivered: đã giao, shipping: đang giao, cancelled: đã huỷ."
+        type: categorical
+    measures:
+      - name: net_revenue
+        description: Doanh thu thuần, đã bỏ đơn huỷ, trừ giảm giá, trừ hoàn tiền.
+        agg: sum
+      - name: gross_amount
+        description: Giá trị hàng theo giá niêm yết, gồm cả đơn huỷ.
+        agg: sum
+      - name: order_count
+        agg: count_distinct
+        expr: order_id
+      - name: returned_lines
+        agg: sum
+        expr: CASE WHEN is_returned THEN 1 ELSE 0 END
+      - name: delivered_lines
+        agg: sum
+        expr: CASE WHEN status = 'delivered' THEN 1 ELSE 0 END
+
+  - name: product
+    description: Entity sản phẩm. Grain là một sản phẩm, khoá là product_id.
+    model: ref('dim_product')
+    entities:
+      - name: product
+        type: primary
+        expr: product_id
+    dimensions:
+      - name: category
+        description: Danh mục, ví dụ Quần jean, Váy đầm, Áo khoác.
+        type: categorical
+      - name: supplier_id
+        description: Nhà cung cấp, NCC01 đến NCC08.
+        type: categorical
+      - name: product_name
+        type: categorical
+
+  - name: review
+    description: Entity bình luận. Grain là một bình luận đã được AI phân loại, khoá là review_id.
+    model: ref('fct_review')
+    defaults:
+      agg_time_dimension: created_date
+    entities:
+      - name: review
+        type: primary
+        expr: review_id
+      - name: product
+        type: foreign
+        expr: product_id
+    dimensions:
+      - name: created_date
+        description: Ngày khách viết bình luận.
+        type: time
+        type_params:
+          time_granularity: day
+      - name: cam_xuc
+        description: "tich_cuc, tieu_cuc, trung_tinh."
+        type: categorical
+      - name: ly_do
+        description: "chat_size, ra_mau, giao_hang, chat_luong, hai_long."
+        type: categorical
+    measures:
+      - name: review_count
+        agg: count
+        expr: review_id

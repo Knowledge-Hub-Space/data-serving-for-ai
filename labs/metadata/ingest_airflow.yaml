@@ -1,0 +1,24 @@
+# Lab 11: OpenMetadata đọc DAG, task và trạng thái các lần chạy từ database của Airflow.
+source:
+  type: airflow
+  serviceName: shop_airflow
+  serviceConnection:
+    config:
+      type: Airflow
+      hostPort: http://localhost:8080
+      connection:
+        type: Postgres
+        hostPort: postgres:5432
+        username: airflow
+        authType: {password: airflow}
+        database: airflow_db
+  sourceConfig:
+    config:
+      type: PipelineMetadata
+      includeLineage: true
+sink: {type: metadata-rest, config: {}}
+workflowConfig:
+  openMetadataServerConfig:
+    hostPort: http://openmetadata:8585/api
+    authProvider: openmetadata
+    securityConfig: {jwtToken: __OM_TOKEN__}

@@ -1,0 +1,11 @@
+version: 2
+models:
+  - name: metricflow_time_spine
+    description: Mỗi dòng là một ngày, từ 2026-01-01 tới 2027-12-31.
+    time_spine:
+      standard_granularity_column: date_day
+    columns:
+      - name: date_day
+        granularity: day
+  - name: fct_review
+    description: Mỗi dòng là một bình luận đã được AI phân loại ở Lab 3, bỏ dòng lỗi.

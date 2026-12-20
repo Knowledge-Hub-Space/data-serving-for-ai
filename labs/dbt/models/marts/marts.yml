@@ -1,0 +1,97 @@
+version: 2
+# Mô tả bảng và cột. Người mới đọc để hiểu, agent ở Lab 9 đọc để viết SQL đúng.
+models:
+  - name: fct_order_item
+    config:
+      grants: {select: [shop_analyst]}   # agent ở Lab 9 đọc được bảng này
+    description: Mỗi dòng là một sản phẩm trong một đơn hàng. Bảng chuẩn để tính doanh thu, sản lượng và tỷ lệ trả hàng.
+    columns:
+      - name: order_id
+        description: Mã đơn hàng. Một đơn có nhiều dòng, đếm đơn phải dùng count(DISTINCT order_id).
+      - name: line_no
+        description: Số thứ tự dòng hàng trong đơn. order_id và line_no xác định một dòng.
+      - name: order_date
+        description: Ngày đặt hàng, giờ Việt Nam.
+      - name: order_ts
+        description: Thời điểm đặt hàng, giờ Việt Nam. Đã chuẩn hoá từ hai định dạng của nguồn.
+      - name: customer_id
+        description: Mã khách, nối với dim_customer.
+      - name: size
+        description: Size của sản phẩm, ví dụ S, M, L, XL.
+      - name: quantity
+        description: Số lượng sản phẩm trong dòng hàng.
+      - name: discount_amount
+        description: Giảm giá của đơn, chia xuống dòng hàng theo tỷ lệ giá trị dòng. Cộng cột này không bị tính trùng.
+      - name: refund_amount
+        description: Tiền hoàn cho dòng hàng bị trả, 0 nếu không trả.
+      - name: net_revenue
+        description: "Doanh thu thuần, đơn vị đồng: bỏ đơn huỷ, trừ giảm giá, trừ hoàn tiền. Khi ai đó hỏi doanh thu mà không nói rõ thì dùng cột này."
+      - name: gross_amount
+        description: Giá trị hàng theo giá niêm yết, gồm cả đơn huỷ. Không phải doanh thu.
+      - name: status
+        description: "delivered: đã giao, shipping: đang giao, cancelled: đã huỷ."
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [delivered, shipping, cancelled]
+      - name: is_returned
+        description: Dòng hàng đã bị trả. Tỷ lệ trả hàng = số dòng is_returned / số dòng có status = delivered.
+      - name: channel
+        description: "Kênh bán: app, web, store (cửa hàng)."
+      - name: product_id
+        description: Mã sản phẩm, nối với dim_product. UNKNOWN là hàng không có trong danh mục.
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_product')
+                field: product_id
+  - name: mart_daily_sales
+    description: Doanh số theo ngày và kênh, đủ mọi ngày. orders = 0 nghĩa là không có đơn nào được ghi nhận, cần kiểm tra pipeline.
+    columns:
+      - name: order_date
+        description: Ngày đặt hàng.
+      - name: channel
+        description: "Kênh bán: app, web, store (cửa hàng)."
+      - name: orders
+        description: Số đơn trong ngày và kênh, gồm cả đơn huỷ.
+      - name: gross_amount
+        description: Giá trị hàng theo giá niêm yết, gồm cả đơn huỷ. Không phải doanh thu.
+      - name: net_revenue
+        description: Doanh thu thuần, cùng định nghĩa với fct_order_item.net_revenue.
+  - name: dim_product
+    config:
+      grants: {select: [shop_analyst]}
+    description: Danh mục sản phẩm. product_id = UNKNOWN là hàng bán ra nhưng không có trong danh mục.
+    columns:
+      - name: product_id
+        description: Mã sản phẩm.
+        data_tests: [unique]
+      - name: product_name
+        description: Tên sản phẩm.
+      - name: category
+        description: Danh mục, ví dụ Quần jean, Áo thun, Áo khoác.
+      - name: supplier_id
+        description: Mã nhà cung cấp, NCC01 đến NCC08.
+      - name: description
+        description: Mô tả sản phẩm, văn bản tự do. Lab 4 trích chất liệu và hoàn cảnh mặc từ cột này.
+      - name: list_price
+        description: Giá niêm yết, đơn vị đồng.
+      - name: cost_price
+        description: Giá vốn, đơn vị đồng. Ba sản phẩm còn trống, không tính dòng UNKNOWN. Lab 5 lấy từ phiếu nhập kho.
+      - name: launched_at
+        description: Ngày bắt đầu bán.
+  - name: dim_customer
+    description: Mỗi khách một dòng, thông tin mới nhất. full_name và email là dữ liệu cá nhân, không đưa vào câu trả lời.
+    columns:
+      - name: customer_id
+        description: Mã khách.
+      - name: full_name
+        description: Họ tên khách. Dữ liệu cá nhân.
+      - name: email
+        description: Email khách. Dữ liệu cá nhân.
+      - name: city
+        description: Thành phố, đã thống nhất cách viết.
+      - name: acquisition_source
+        description: Kênh khách biết tới shop.
+      - name: registered_at
+        description: Thời điểm khách đăng ký tài khoản.

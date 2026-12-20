@@ -1,0 +1,31 @@
+# Dự án dbt của bộ lab: raw → staging → mart, kèm mô tả và semantic layer (Lab 8).
+name: shop
+version: "1.0.0"
+profile: shop
+model-paths: ["models"]
+macro-paths: ["macros"]
+
+# Role chỉ đọc của agent ở Lab 9 cần vào được schema mart. Quyền trên từng bảng khai báo bằng grants.
+on-run-end:
+  - "GRANT USAGE ON SCHEMA shop_mart TO shop_analyst"
+  - "ANALYZE"   # cập nhật số dòng ước tính trong pg_class cho agent vận hành ở Lab 11
+
+models:
+  shop:
+    +persist_docs:   # ghi mô tả trong file .yml thành COMMENT của PostgreSQL
+      relation: true
+      columns: true
+    staging:
+      +schema: shop_stg
+      +materialized: view
+    marts:
+      +schema: shop_mart
+      +materialized: table
+    graph:   # Lab 7: view để đồng bộ sang Neo4j
+      +schema: shop_graph
+      +materialized: view
+    semantic:   # Lab 8: dựng sau khi Lab 3 có bảng review_insight
+      +schema: shop_mart
+      +materialized: table
+      +grants:
+        select: [shop_analyst]   # role chỉ đọc của agent, tạo ở sql/08_analyst_role.sql

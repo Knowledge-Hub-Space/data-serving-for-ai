@@ -1,0 +1,19 @@
+@import "tailwindcss";
+@import "@docframes/tokens/theme.css";
+@import "@docframes/diagram/styles.css";
+@import "@docframes/flow/styles.css";
+@import "@docframes/learn/styles.css";
+
+/* Let Tailwind see classes used inside Docframes packages. `docframes init` rewrites this path. */
+@source "../../../../docframes/packages";
+
+/* Không hiện nhãn tin cậy. Docframes bắt buộc khối { claims } ở trang Giới thiệu của sổ, nên khối đó chỉ được ẩn. */
+.docframes-claim,
+.ln-labels {
+  display: none !important;
+}
+
+/* Không có khối "Chọn lối đi": Docframes bắt buộc khối { ways } ở trang Giới thiệu của sổ, nên khối đó chỉ được ẩn. */
+.ln-ways {
+  display: none !important;
+}

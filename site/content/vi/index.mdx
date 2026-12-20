@@ -1,0 +1,53 @@
+---
+title: "Dữ liệu cho AI"
+description: "Data Platform phục vụ dữ liệu cho AI: vì sao, là gì, làm thế nào, và một bộ lab dựng toàn bộ hệ thống bằng công cụ open source chạy trên máy."
+section: start
+order: 1
+---
+
+Repo này trả lời một câu hỏi: Data Platform phục vụ dữ liệu cho AI như thế nào. Phần giới thiệu là lý thuyết: vì sao hệ thống dữ liệu cần AI, hệ thống đó gồm những gì từ nguồn tới vận hành, và **team DE với team AI** làm gì trong đó. Phần lab dựng lại toàn bộ hệ thống đó bằng công cụ open source, chạy trên một máy.
+
+## Giới thiệu
+
+Mở sổ và bắt đầu từ trang Giới thiệu.
+
+<Notebook id="dp-for-ai" />
+
+## Bộ lab
+
+Bộ lab dựng một Data Platform cho bán lẻ thời trang đa kênh, đi từ file nguồn tới các ứng dụng AI dùng dữ liệu đó. Mỗi khối trong phần giới thiệu ứng với một nhóm bài:
+
+| Khối | Bài toán | Lab |
+|---|---|---|
+| Nguồn, Ingestion, Storage | Đưa file nguồn lên lưu trữ và vào warehouse | 0, 1 |
+| Transform, dữ liệu có cấu trúc | Làm sạch, dựng mô hình sao, chốt định nghĩa chung | 2 |
+| Transform, AI processor | Đọc bình luận, trích thuộc tính từ mô tả, đọc ảnh phiếu nhập | 3, 4, 5 |
+| Mô hình dữ liệu | Thêm ba dạng dữ liệu: vector, graph, semantic layer | 6, 7, 8 |
+| Serving, AI consumer | Agent hỏi số liệu, trợ lý mua sắm | 9, 10 |
+| Vận hành, AI operator | Agent đọc metadata, lineage, log để vận hành hệ thống | 11 |
+
+Bấm vào từng ô để xem vai trò của thành phần. Nhãn trên đường nối là bài lab tương ứng.
+
+<Diagram id="oss-stack" />
+
+| Vai trò | Thành phần |
+|---|---|
+| Lưu file | Ceph, dùng RGW để có S3 API |
+| Warehouse | PostgreSQL |
+| Transform, mô tả bảng, test | dbt-core |
+| Notebook | JupyterLab |
+| Model | Gemini qua API |
+| Vector | Qdrant |
+| Graph | Neo4j |
+| Semantic layer | dbt MetricFlow |
+| Agent | ADK |
+| Metadata, lineage | OpenMetadata |
+| Điều phối, code | Airflow, Gitea |
+
+## Lưu ý
+
+- **Dữ liệu rời khỏi hạ tầng.** Bộ lab gọi Gemini qua API, nên bình luận, mô tả và ảnh phiếu được gửi ra ngoài. Với dữ liệu mẫu thì không sao. Khi dữ liệu không được rời hạ tầng công ty, bước gọi model đổi sang model tự host, các bước còn lại giữ nguyên.
+- **Ceph chạy một node.** Ceph được thiết kế cho cụm nhiều máy. Bộ lab chạy một node trong một container để học, không dùng cấu hình này cho production.
+- **Giới hạn của khóa miễn phí.** Khóa Gemini API ở gói miễn phí bị giới hạn số lời gọi mỗi phút và mỗi ngày. Các bước gọi model chờ rồi gọi lại khi gặp giới hạn phút, và dừng hẳn khi hết hạn mức ngày.
+
+Bắt đầu: [Tổng quan bộ lab](/vi/labs/tong-quan), [Dữ liệu](/vi/labs/du-lieu), rồi [Lab 0](/vi/labs/lab-00).

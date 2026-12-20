@@ -1,0 +1,23 @@
+# Lab 11: OpenMetadata đọc schema, bảng, cột và mô tả từ PostgreSQL.
+source:
+  type: postgres
+  serviceName: shop_postgres
+  serviceConnection:
+    config:
+      type: Postgres
+      hostPort: postgres:5432
+      username: lab
+      authType: {password: lab}
+      database: shop
+  sourceConfig:
+    config:
+      type: DatabaseMetadata
+      schemaFilterPattern:
+        includes: ["^shop_.*"]
+      includeViews: true
+sink: {type: metadata-rest, config: {}}
+workflowConfig:
+  openMetadataServerConfig:
+    hostPort: http://openmetadata:8585/api
+    authProvider: openmetadata
+    securityConfig: {jwtToken: __OM_TOKEN__}

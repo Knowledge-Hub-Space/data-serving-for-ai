@@ -1,0 +1,11 @@
+term,maps_to,note,synonyms
+Doanh thu,metric doanh_thu,"Doanh thu thuần: bỏ đơn huỷ, trừ giảm giá, trừ hoàn tiền. Hỏi doanh thu mà không nói rõ thì dùng metric này.","doanh thu thuần, doanh số, revenue"
+Số đơn,metric so_don,Đếm đơn không trùng.,"số đơn hàng, orders"
+Tỷ lệ trả hàng,metric ty_le_tra_hang,"Dòng hàng bị trả chia dòng hàng đã giao. Mẫu số không phải mọi dòng hàng.","tỷ lệ hoàn hàng, return rate"
+Giá trị hàng theo giá niêm yết,metric gia_tri_niem_yet,"Gồm cả đơn huỷ. Không phải doanh thu. Chỉ dùng khi người hỏi nói rõ GMV hay giá niêm yết.","gross, GMV"
+Kênh,dimension order_item__channel,"app, web, store (cửa hàng).","kênh bán, channel"
+Nhà cung cấp,dimension product__supplier_id,"Mã NCC01 đến NCC08.","NCC, supplier"
+Danh mục,dimension product__category,"Ví dụ Quần jean, Áo thun, Áo khoác.","loại hàng, category"
+Bình luận tiêu cực,"metric so_binh_luan, lọc review__cam_xuc = 'tieu_cuc'",Lý do nằm ở dimension review__ly_do.,"review xấu, đánh giá tiêu cực"
+Lý do bình luận,dimension review__ly_do,"chat_size, ra_mau, giao_hang, chat_luong, hai_long.","vì sao chê, lý do trả"
+Mua kèm,tool bought_together,Khách đã mua sản phẩm A cũng mua sản phẩm B. Đọc từ graph ở Lab 7.,"mua cùng, thường mua với"

@@ -1,0 +1,19 @@
+# Lab 11: OpenMetadata đọc artifact của dbt: mô tả, test, và lineage giữa các model.
+source:
+  type: dbt
+  serviceName: shop_postgres
+  sourceConfig:
+    config:
+      type: DBT
+      dbtConfigSource:
+        dbtConfigType: local
+        dbtManifestFilePath: /labs/dbt/target/manifest.json
+        dbtCatalogFilePath: /labs/dbt/target/catalog.json
+        dbtRunResultsFilePath: /labs/dbt/target/run_results.json
+      dbtUpdateDescriptions: true
+sink: {type: metadata-rest, config: {}}
+workflowConfig:
+  openMetadataServerConfig:
+    hostPort: http://openmetadata:8585/api
+    authProvider: openmetadata
+    securityConfig: {jwtToken: __OM_TOKEN__}

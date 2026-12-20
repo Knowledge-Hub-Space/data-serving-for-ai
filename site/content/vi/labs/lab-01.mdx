@@ -1,0 +1,85 @@
+---
+title: "[Ingestion] Lab 1 · Nạp file từ Ceph vào PostgreSQL"
+description: "Tải file nguồn lên Ceph qua S3 API, rồi nạp nguyên vẹn vào schema shop_raw bằng notebook. Chạy lại không nhân đôi."
+section: labs
+order: 5
+---
+
+## Mục đích
+
+Đưa file nguồn vào hệ thống theo hai bước: file lên **Ceph** (lưu file), rồi từ Ceph vào **PostgreSQL** (warehouse), schema `shop_raw`. Tầng raw giữ dữ liệu nguyên vẹn, kể cả lỗi. Sửa lỗi là việc của Lab 2.
+
+## Luồng dữ liệu
+
+| Bước | Từ | Tới | Làm bằng |
+|---|---|---|---|
+| 1 | `labs/data/raw`, `labs/data/receipts` | `s3://shop/raw/`, `s3://shop/receipts/` | `scripts/upload.py`, boto3 |
+| 2 | `s3://shop/raw/<bảng>/dt=YYYY-MM-DD/` | `shop_raw.<bảng>` | `notebooks/01_load_s3_to_pg.ipynb`, psycopg `COPY` |
+
+Ceph có S3 API, nên code dùng đúng thư viện boto3 như khi làm việc với Amazon S3. Chỉ khác `endpoint_url` trỏ về `http://ceph:7480`.
+
+## Vì sao chọn cách này
+
+- **Nạp theo thư mục `dt`.** Mỗi ngày nguồn gửi một thư mục. Cột `dt` của bảng raw lấy từ tên thư mục, để biết dòng nào tới từ file nào.
+- **Xoá rồi nạp trong một transaction.** Notebook chạy `TRUNCATE` rồi `COPY` trong cùng một transaction. Lỗi giữa chừng thì bảng giữ nguyên dữ liệu cũ. Chạy lại thì không nhân đôi.
+- **Không xoá bảng.** Bảng được tạo bằng `CREATE TABLE IF NOT EXISTS`. Từ Lab 2 có view staging đọc từ bảng raw. `DROP TABLE` sẽ hỏng các view đó, còn `DROP ... CASCADE` sẽ xoá luôn chúng.
+- **Kiểu dữ liệu khai báo trước.** Mỗi bảng có danh sách cột và kiểu PostgreSQL trong notebook. `order_ts` có hai định dạng ngày, vì cửa hàng ghi khác app và web, nên cột này để kiểu `text` ở raw, Lab 2 mới đổi.
+
+## Các bước
+
+**1. Tải file lên Ceph.**
+
+```bash
+docker compose exec jupyter python scripts/upload.py
+```
+
+Script tạo bucket `shop` nếu chưa có, rồi tải 26 file, tổng 2.040 KB.
+
+**2. Nạp vào PostgreSQL.** Mở `notebooks/01_load_s3_to_pg.ipynb` trong JupyterLab, chạy lần lượt từng ô:
+
+| Mục | Việc |
+|---|---|
+| 1. Cấu hình | Kết nối Ceph và PostgreSQL bằng biến môi trường của container |
+| 2. Xem file trên Ceph | Liệt kê thư mục `raw/` |
+| 3. Khai báo các bảng | Định dạng file (CSV hay JSON) và cột, kiểu của từng bảng |
+| 4. Hàm nạp một bảng | Đọc mọi file `dt=` của bảng, tạo bảng nếu chưa có, `TRUNCATE` rồi `COPY` |
+| 5. Thử một bảng | Nạp `products` trước để kiểm tra |
+| 6. Nạp tất cả | Nạp tám bảng |
+| 7. Tự kiểm tra | So số dòng với số mong đợi |
+
+**3. Chạy lại mục 6** để thấy số dòng không đổi.
+
+## Tự kiểm tra
+
+Mục 7 in `ĐÚNG` cho cả tám bảng:
+
+| Bảng | Số dòng |
+|---|---|
+| products | 120 |
+| customers | 630 |
+| orders | 2.478 |
+| order_items | 3.775 |
+| returns | 220 |
+| inventory | 480 |
+| reviews | 563 |
+| web_events | 4.799 |
+
+Cột `search` của `web_events` là `jsonb`. Câu `SELECT search->>'query' FROM shop_raw.web_events WHERE search IS NOT NULL LIMIT 5` trả về chuỗi tìm kiếm của khách.
+
+## Vận hành trong production
+
+- Bộ lab tải file bằng tay. Thực tế file tới từ tầng ingestion và job nạp chạy theo lịch. Lab 11 đưa phần nạp thành task `load_raw` trong DAG Airflow, dùng chung code ở `labs/pipeline/load_raw.py`.
+- Bảng lớn thì nạp lại theo từng `dt` thay vì xoá cả bảng.
+
+## Dễ sai
+
+- Đặt tên bucket ngắn hơn 3 ký tự. RGW trả lỗi `InvalidBucketName`.
+- Dùng `DROP TABLE` để chạy lại. Sau Lab 2, view staging phụ thuộc vào bảng raw.
+
+## Nguồn
+
+- [Ceph RGW: S3 API](https://docs.ceph.com/en/latest/radosgw/s3/)
+- [boto3: S3 client](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/s3.html)
+- [psycopg: COPY](https://www.psycopg.org/psycopg3/docs/basic/copy.html)
+
+Đọc tiếp: [Lab 2](/vi/labs/lab-02).

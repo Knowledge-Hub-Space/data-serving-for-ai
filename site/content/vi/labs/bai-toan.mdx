@@ -1,0 +1,83 @@
+---
+title: "[Business] Câu hỏi kinh doanh và thiết kế giải pháp"
+description: "Đặt câu hỏi kinh doanh lên tầng mart, xem câu nào bảng trả lời được, câu nào cần các giai đoạn sau. Kèm nguyên tắc thiết kế và lý do chọn thành phần open source."
+section: labs
+order: 7
+---
+
+## Mục đích
+
+Tầng mart của Lab 2 là dạng dữ liệu đầu tiên. Trước khi thêm AI hay thêm dạng dữ liệu mới, các câu hỏi kinh doanh thực tế được đặt lên tầng này. Câu nào bảng trả lời được thì dừng ở bảng. Câu nào bảng không trả lời được là mục tiêu cho các giai đoạn sau.
+
+## Chạy câu hỏi trên mart
+
+```bash
+docker compose exec -T postgres psql -U lab -d shop -f - < sql/02_business_questions.sql
+```
+
+| Câu hỏi | Kết quả | Bảng trả lời được không |
+|---|---|---|
+| Doanh thu tháng 11 là bao nhiêu | 380.790.000, 344.690.000 hay 309.283.256 đồng, tuỳ cách tính. Lab 2 chốt 309.283.256 đồng | Được, khi mọi nơi dùng chung một định nghĩa |
+| Nhà cung cấp và danh mục nào bị trả hàng nhiều | Quần jean của NCC04: giao 125, trả 42, tức 33,6%. Áo thun của NCC07 đứng thứ hai với 13,3% | Được |
+| Vì sao khách trả hàng | 159 trên 220 lần trả ghi lý do `khac` | Không. Lý do thật nằm trong bình luận, là văn bản tự do. Xử lý ở Lab 3 |
+| Khách tìm gì mà không ra | 214 trên 496 lượt tìm ra 0 sản phẩm. Cả 7 câu tìm đều là hoàn cảnh mặc, ví dụ "đồ đi biển", "áo ấm đi Đà Lạt" | Không. Hoàn cảnh mặc nằm trong mô tả sản phẩm. Lab 4 tách thành cột, Lab 6 tìm theo nghĩa |
+
+Hai câu cuối là lý do bộ lab cần AI: dữ liệu để trả lời đã có, nhưng nằm ở dạng mà SQL không đọc được.
+
+## Bài toán cho các giai đoạn sau
+
+| Phần | Bài toán | Hiện trạng trong dữ liệu | Lab |
+|---|---|---|---|
+| Nền | Định nghĩa doanh thu | Tháng 11 có ba cách tính | 2 |
+| Processor | Bình luận thành bảng | 563 bình luận tự do. 159 trên 220 lần trả hàng ghi lý do `khac` | 3 |
+| Processor | Loại vải và hoàn cảnh mặc | Nằm lẫn trong mô tả của 120 sản phẩm | 4 |
+| Processor | Phiếu nhập kho thành bảng | 12 ảnh scan. Danh mục thiếu giá vốn của 3 sản phẩm | 5 |
+| Dạng dữ liệu | Vector | 214 trên 496 lượt tìm không có kết quả | 6 |
+| Dạng dữ liệu | Graph | "Khách mua món này còn mua gì" cần JOIN bảng mua hàng với chính nó | 7 |
+| Dạng dữ liệu | Semantic layer | Mô tả cột không nói mẫu số của tỷ lệ trả hàng hay cách nối bảng | 8 |
+| Consumer | Hỏi số liệu | Quần jean của NCC04 có tỷ lệ trả 33,6%, toàn bộ là 6,6% | 9 |
+| Consumer | Trợ lý mua sắm | Câu hỏi của khách trộn nhu cầu, gợi ý mua kèm, giá và size | 10 |
+| Operator | Kiểm kê, lineage, debug | Metadata nằm rải ở Ceph, PostgreSQL, Gitea và Airflow. Hai job báo cáo lỗi | 11 |
+
+## Nguyên tắc thiết kế
+
+1. **Một nguồn sự thật.** File vào Ceph, nạp nguyên vẹn vào `shop_raw`, sửa lỗi ở `shop_stg`, rồi thành mô hình sao ở `shop_mart`. Người và agent đọc cùng một định nghĩa doanh thu.
+2. **AI đứng sau mô hình dữ liệu.** Vector, graph và semantic layer đều dựng từ tầng mart. Định nghĩa sai ở mart thì sai ở mọi dạng. Vì vậy Lab 2 đứng trước mọi bài AI.
+3. **Warehouse giữ dữ liệu gốc.** Qdrant và Neo4j là bản sao dựng từ warehouse, có thể xoá và dựng lại. Định nghĩa metric nằm trong git.
+4. **Câu hỏi quyết định công cụ.** Cách ít thành phần nhất được thử trước.
+
+## Vì sao chọn thành phần này
+
+| Nhu cầu | Chọn | Vì sao |
+|---|---|---|
+| Đọc bình luận mới mỗi ngày | Hàm SQL `shop_ai.generate` viết bằng PL/Python | Dữ liệu đã ở PostgreSQL, chỉ thêm một câu SQL |
+| Trích thuộc tính từ mô tả, kiểm soát từng bước | Notebook gọi Gemini | Tự lo load, prompt, gọi model, xử lý kết quả, lưu file và nạp bảng |
+| Đọc ảnh phiếu nhập | Notebook gọi Gemini | Model đa phương thức nhận ảnh trực tiếp, trả về đúng schema |
+| Tìm theo nghĩa | Qdrant | Vector database open source, lọc theo payload ngay lúc tìm |
+| Hỏi theo quan hệ | Neo4j | Graph database open source, Cypher viết thẳng hình dạng quan hệ |
+| Một định nghĩa cho mọi người hỏi | dbt MetricFlow | Metric khai báo trong YAML cùng project dbt, MetricFlow sinh SQL |
+| Ghép nhiều dạng dữ liệu trong một cuộc trò chuyện | ADK | Agent chọn tool theo câu hỏi, mỗi tool đọc một dạng dữ liệu |
+| Catalog, lineage | OpenMetadata, gọi qua MCP | Gom schema, mô tả, lineage của dbt và DAG Airflow về một chỗ |
+| Lịch chạy, log job | Airflow | Lịch chạy và log của từng task có REST API cho agent đọc |
+| Code | Gitea | Git server nhẹ, có API đọc file |
+
+## Phụ thuộc
+
+| Lab | Cần có trước |
+|---|---|
+| 1 | 0 |
+| 2 | 1 |
+| 3, 4, 5, 7 | 2 |
+| 6 | 4 |
+| 8 | 3 |
+| 9 | 7, 8 |
+| 10 | 6, 7 |
+| 11 | 2, 7 |
+
+Mọi thành phần chạy trên máy, không tính tiền theo giờ. Tiền duy nhất là lời gọi Gemini API. Khóa ở gói miễn phí thì không mất tiền nhưng bị giới hạn số lời gọi mỗi phút và mỗi ngày, xem [Lab 0](/vi/labs/lab-00).
+
+<Callout variant="note" title="Số liệu trong phần Tự kiểm tra">
+Mọi lab đã chạy thật trên stack `docker compose` của bộ lab, và số trong phần Tự kiểm tra lấy từ lần chạy đó. Các bước gọi AI có thể lệch vài dòng giữa các lần chạy, vì model không chắc trả về giống hệt nhau.
+</Callout>
+
+Đọc tiếp: [Lab 3](/vi/labs/lab-03).

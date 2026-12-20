@@ -1,0 +1,7 @@
+{
+  "title": "Data Serving cho AI",
+  "sections": [
+    { "id": "start", "title": { "vi": "Bắt đầu", "en": "Start" } },
+    { "id": "labs", "title": { "vi": "Lab thực hành", "en": "Labs" } }
+  ]
+}

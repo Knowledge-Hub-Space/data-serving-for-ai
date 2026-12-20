@@ -1,0 +1,112 @@
+---
+title: "[Transform] Lab 2 · Làm sạch và dựng mô hình sao bằng dbt"
+description: "raw → staging → mart bằng dbt-core trên PostgreSQL. Một định nghĩa doanh thu, test dữ liệu và mô tả cột ghi thẳng vào database."
+section: labs
+order: 6
+---
+
+## Mục đích
+
+Biến dữ liệu raw thành tầng `shop_mart` sẵn sàng cho business: đã sạch, theo mô hình sao, có test và có mô tả cho từng bảng và cột.
+
+Doanh thu tháng 11 có ba cách tính: 380,8 triệu (mọi đơn, theo giá niêm yết), 344,7 triệu (bỏ đơn huỷ) và 309,3 triệu (trừ thêm giảm giá và hoàn tiền). Các báo cáo chỉ khớp nhau khi dùng chung một định nghĩa. Lab này chốt định nghĩa đó ở một chỗ.
+
+## Vì sao dùng dbt
+
+Transform dùng **dbt-core** thay cho các file SQL chạy tay theo thứ tự:
+
+| Nhu cầu | dbt làm gì |
+|---|---|
+| Chạy đúng thứ tự | `ref()` cho dbt biết model nào đọc model nào, dbt tự sắp thứ tự |
+| Biết dữ liệu sai | Test khai báo trong file `.yml`: khoá duy nhất, giá trị cho phép, khoá nối |
+| Mô tả bảng và cột | Viết trong `.yml`, `persist_docs` ghi thành `COMMENT` của PostgreSQL |
+| Lineage cho Lab 11 | `manifest.json` ghi model nào đọc từ bảng nào. OpenMetadata đọc file này |
+| Metric cho Lab 8 | MetricFlow là một phần của dbt, đọc cùng project |
+
+## Thiết kế
+
+| Tầng | Schema | Dạng | Việc |
+|---|---|---|---|
+| raw | `shop_raw` | Bảng | Giữ nguyên như nguồn, nạp ở Lab 1 |
+| staging | `shop_stg` | View | Sửa lỗi, mỗi view sửa đúng một bảng |
+| mart | `shop_mart` | Bảng | Mô hình sao, định nghĩa chung |
+
+| Model staging | Sửa gì |
+|---|---|
+| `stg_orders` | Bỏ đơn trùng, giữ bản mới nhất theo `dt`. Đọc hai định dạng ngày |
+| `stg_order_items` | Mã sản phẩm không có trong danh mục thành `UNKNOWN` |
+| `stg_customers` | Thống nhất cách viết thành phố, giữ bản mới nhất theo `updated_at` |
+| `stg_products` | Chuẩn hoá chữ hoa của danh mục, làm sạch mô tả |
+| `stg_events` | Lấy `query` và `result_count` trong cột `search`, đổi giờ sang giờ Việt Nam |
+
+Bảng chính là `fct_order_item`, **mỗi dòng là một sản phẩm trong một đơn**. Chọn mức này vì các chỉ số xoay quanh sản phẩm và nhà cung cấp. Nếu mỗi dòng là một đơn thì không tính được tỷ lệ trả hàng theo sản phẩm.
+
+Doanh thu thuần được định nghĩa đúng một lần, trong `models/marts/fct_order_item.sql`:
+
+```sql
+CASE WHEN status = 'cancelled' THEN 0 ELSE gross_amount - line_discount - refund_amount END AS net_revenue
+```
+
+`line_discount` là giảm giá của đơn chia xuống từng dòng theo tỷ lệ giá trị dòng.
+
+## Các bước
+
+**1. Tự tìm lỗi trong raw trước.** Thử trả lời bằng SQL: có bao nhiêu `order_id` bị trùng? Có mấy cách viết "Hồ Chí Minh"? `order_ts` có mấy định dạng? Sản phẩm nào bán ra mà không có trong danh mục?
+
+**2. Build.** Trên máy, trong thư mục `labs`:
+
+```bash
+docker compose exec -w /home/jovyan/labs/dbt jupyter dbt build --profiles-dir . --select staging marts
+```
+
+Trong terminal của JupyterLab thì bỏ phần `docker compose exec`: vào thư mục `dbt` rồi chạy `dbt build --profiles-dir . --select staging marts`.
+
+`dbt build` dựng model rồi chạy test của model đó. Test lỗi thì các model phía sau bị bỏ qua.
+
+**3. Đọc mô tả trong database.** Mô tả trong `marts.yml` đã thành `COMMENT`:
+
+```sql
+SELECT column_name, col_description('shop_mart.fct_order_item'::regclass, ordinal_position)
+FROM information_schema.columns
+WHERE table_schema = 'shop_mart' AND table_name = 'fct_order_item';
+```
+
+## Tự kiểm tra
+
+- Đáp án bước 1: 28 `order_id` bị trùng. Hồ Chí Minh có bốn cách viết: `Hồ Chí Minh`, `HCM`, `TP.HCM`, `Sài Gòn`. Hà Nội và Đà Nẵng cũng có bản viết tắt hoặc không dấu. `order_ts` có hai định dạng: 1.980 dòng kiểu `2026-07-09 10:53:00`, 498 dòng kiểu `09/07/2026 10:53`. Mã `P999` bán ra 5 dòng nhưng không có trong danh mục.
+- `dbt build` báo `PASS=21 ERROR=0`: model, test, và hai lệnh chạy cuối lượt: cấp quyền cho `shop_analyst` và `ANALYZE` để cập nhật thống kê bảng.
+- `fct_order_item` có 3.775 dòng, bằng đúng `shop_raw.order_items`. Nhiều hơn nghĩa là một phép JOIN đã nhân dòng.
+- `stg_orders` có 2.450 đơn, ít hơn raw 28 dòng trùng.
+- `dim_customer` có 600 khách, `dim_product` có 121 dòng (120 sản phẩm và dòng `UNKNOWN`), `mart_daily_sales` có 591 dòng.
+- Doanh thu tháng 11:
+
+```sql
+SELECT sum(gross_amount) AS niem_yet,
+       sum(gross_amount) FILTER (WHERE status != 'cancelled') AS bo_don_huy,
+       sum(net_revenue) AS doanh_thu_thuan
+FROM shop_mart.fct_order_item
+WHERE order_date BETWEEN '2026-11-01' AND '2026-11-30';
+```
+
+Kết quả: 380.790.000, 344.690.000 và 309.283.256 đồng.
+
+- Câu đọc mô tả ở bước 3 không còn cột nào trống.
+
+Trang tiếp theo, [Câu hỏi kinh doanh](/vi/labs/bai-toan), đặt các câu hỏi thật lên tầng mart này.
+
+## Dễ sai
+
+- Cộng `discount_amount` của đơn sau khi JOIN với dòng hàng: đơn có ba sản phẩm thì giảm giá bị tính ba lần. Vì vậy phải chia giảm giá xuống từng dòng.
+- Bỏ các dòng không khớp danh mục. Năm dòng hàng mã `P999` là tiền thật, nên chúng được gom vào `UNKNOWN` thay vì biến mất.
+- `mart_daily_sales` có đủ mọi ngày và kênh, kể cả ngày 0 đơn. Nếu chỉ `GROUP BY`, ngày mất dữ liệu sẽ không hiện ra.
+- Không có macro `generate_schema_name`, dbt ghép tên schema thành `public_shop_mart`. Project có sẵn macro để tên schema đúng là `shop_mart`.
+- Tạo view hay bảng bằng SQL tay phụ thuộc vào model dbt. dbt tạo lại view và bảng mỗi lần build, nên chúng bị xoá theo. Lab 7 vì vậy đặt các view graph trong dbt.
+
+## Nguồn
+
+- [dbt build](https://docs.getdbt.com/reference/commands/build)
+- [persist_docs](https://docs.getdbt.com/reference/resource-configs/persist_docs)
+- [Data tests](https://docs.getdbt.com/docs/build/data-tests)
+- [Tên schema tuỳ chỉnh](https://docs.getdbt.com/docs/build/custom-schemas)
+
+Đọc tiếp: [Câu hỏi kinh doanh](/vi/labs/bai-toan).

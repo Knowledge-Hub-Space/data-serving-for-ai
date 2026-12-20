@@ -1,0 +1,126 @@
+---
+title: "[Setup] Lab 0 · Chuẩn bị môi trường lab"
+description: "Dựng Ceph, PostgreSQL, JupyterLab, Qdrant và Neo4j bằng docker compose, tạo khóa Gemini API và kiểm tra cả năm thành phần."
+section: labs
+order: 4
+---
+
+## Mục đích
+
+Dựng toàn bộ hạ tầng của bộ lab trên một máy, bằng một file `docker compose`. Sau bài này có đủ chỗ lưu file, warehouse, notebook, vector database, graph database và khóa gọi Gemini.
+
+## Thành phần
+
+| Dịch vụ | Image | Vai trò | Địa chỉ trên máy |
+|---|---|---|---|
+| `ceph` | `quay.io/ceph/ceph:v19` | Lưu file, S3 API qua RGW | `http://localhost:7480` |
+| `postgres` | PostgreSQL 17, thêm PL/Python | Warehouse | `localhost:5432`, user `lab`, database `shop` |
+| `jupyter` | JupyterLab, Python 3.12, cài sẵn dbt, MetricFlow, ADK | Notebook, chạy dbt và agent | `http://localhost:8888`, token `lab` |
+| `qdrant` | `qdrant/qdrant:v1.20.4` | Vector database | `http://localhost:6333/dashboard` |
+| `neo4j` | `neo4j:5.26.35-community` | Graph database | `http://localhost:7474`, user `neo4j` |
+
+Lab 11 bật thêm nhóm `ops`: OpenMetadata, Elasticsearch, Airflow và Gitea.
+
+Mọi cổng chỉ mở trên `127.0.0.1`. Các địa chỉ trên chỉ mở được từ chính máy chạy lab, máy khác trong cùng mạng không vào được. Mật khẩu trong `compose.yaml` chỉ dùng cho máy lab.
+
+Ceph được thiết kế cho cụm nhiều máy. Container `ceph` chạy đủ các daemon trên một node: mon, mgr, một OSD lưu trên file 10 GB, và RGW cho S3 API. Script `labs/ceph/start.sh` dựng cụm ở lần chạy đầu và giữ nguyên dữ liệu ở các lần sau.
+
+## Yêu cầu máy
+
+| Hạng mục | Mức đã chạy thử |
+|---|---|
+| Docker | Docker Desktop, cấp 8 GB RAM và 8 CPU cho máy ảo |
+| RAM thực dùng | Khoảng 1,7 GB cho năm dịch vụ chính, khoảng 5 GB khi bật thêm nhóm `ops` |
+| Đĩa cho image | Khoảng 7,2 GB cho năm dịch vụ chính, thêm khoảng 13,7 GB cho nhóm `ops` |
+| Công cụ trên máy | `curl` và `jq`, dùng ở Lab 9 khi gọi agent qua API |
+
+## Các bước
+
+**1. Tạo khóa Gemini API.** Vào [Google AI Studio](https://aistudio.google.com/apikey), tạo một project và một khóa riêng cho bộ lab. Chép `labs/.env.example` thành `labs/.env` rồi điền khóa vào dòng `GEMINI_API_KEY=`.
+
+File `.env` nằm trong `.gitignore`. Không đưa khóa vào notebook, file SQL hay commit.
+
+**2. Dựng stack.** Trong thư mục `labs`:
+
+```bash
+docker compose up -d --build
+```
+
+Lần đầu Docker build hai image `postgres` và `jupyter`, rồi tải các image còn lại. Image `airflow` chỉ build khi bật nhóm `ops` ở Lab 11. Ceph cần thêm khoảng một phút để dựng cụm.
+
+**3. Kiểm tra.**
+
+```bash
+docker compose exec jupyter python scripts/check_env.py
+```
+
+Script gọi thử từng thành phần: liệt kê bucket trên Ceph, đọc phiên bản PostgreSQL và kiểm tra PL/Python, đếm collection trong Qdrant, đếm node trong Neo4j, và gửi một câu ngắn cho Gemini.
+
+**4. Mở JupyterLab** ở `http://localhost:8888`, token `lab`. Thư mục `labs` được gắn vào container, nên file sửa trong JupyterLab là file trong repo.
+
+## Tự kiểm tra
+
+`check_env.py` in năm dòng `OK`:
+
+| Thành phần | Kết quả lần chạy thử |
+|---|---|
+| Ceph (S3 API) | OK |
+| PostgreSQL | Phiên bản 17.12, PL/Python có |
+| Qdrant | OK, 0 collection |
+| Neo4j | OK |
+| Gemini API | Trả lời `OK` |
+
+## Giới hạn của khóa miễn phí
+
+Khóa tạo ở AI Studio mặc định thuộc gói miễn phí. Giới hạn tính riêng cho từng model, và Google có thể đổi giới hạn bất cứ lúc nào. Xem số hiện tại ở [trang giới hạn của Gemini API](https://ai.google.dev/gemini-api/docs/rate-limits) và mục Usage của AI Studio.
+
+Model dùng cho Lab 3, 4, 5 và cả ba agent đặt bằng biến `GEMINI_MODEL`, mặc định `gemini-3.1-flash-lite`. Đổi trong `labs/.env` rồi chạy lại `docker compose up -d`. Muốn agent dùng model khác với processor thì đặt thêm `AGENT_MODEL`.
+
+Bộ lab chạy trên mẫu để vừa gói miễn phí:
+
+| Lab | Lời gọi | Ghi chú |
+|---|---|---|
+| Lab 3 | 120 | Mẫu 120 trên 563 bình luận |
+| Lab 4 | 120 | Đủ 120 sản phẩm, vì Lab 6 cần thuộc tính của cả danh mục |
+| Lab 5 | 12 | 12 ảnh phiếu nhập |
+| Lab 6 | 120 văn bản và 7 câu hỏi | Model `gemini-embedding-001`, hạn mức riêng. Gói miễn phí cho 100 văn bản mỗi phút |
+| Lab 9 tới Lab 11 | Vài chục | Mỗi câu hỏi tốn một tới mười lời gọi, tuỳ số tool agent gọi |
+
+Lần chạy thử đo được giới hạn của `gemini-3.1-flash-lite` ở gói miễn phí là 500 lời gọi mỗi ngày. Ba lab processor dùng 252 lời gọi, các agent thêm vài chục, nên một lượt đủ bộ lab vừa trong một ngày. Chạy lại Lab 3 hay Lab 4 nhiều lần trong cùng ngày thì hết hạn mức, phải chờ hôm sau.
+
+Hai điều theo tài liệu của Google:
+
+- Giới hạn tính theo **project**, không theo khóa. Tạo thêm khóa trong cùng project không có thêm lượt gọi.
+- Hạn mức mỗi ngày reset lúc 0 giờ theo giờ Thái Bình Dương, tức 15 giờ ở Việt Nam vào mùa đông, 14 giờ vào mùa hè.
+
+Vượt giới hạn thì API trả mã `429`, kèm loại giới hạn và thời gian cần chờ (`retryDelay`):
+
+- Giới hạn mỗi phút: hàm SQL ở Lab 3, notebook ở Lab 4 và Lab 5, và script hỏi agent chờ rồi gọi lại.
+- Giới hạn mỗi ngày: hàm SQL ở Lab 3 trả lỗi ngay cho dòng đó, lượt chạy sau xử lý lại. Notebook ở Lab 4, 5 và 6 dừng ngay, không ghi đè kết quả của lần chạy trước. Chờ hàng giờ trong một câu SQL hay một ô notebook chỉ giữ tài nguyên mở suốt thời gian đó.
+
+Model đông người dùng có lúc trả mã `503`, script hỏi agent cũng chờ rồi hỏi lại.
+
+## Dễ sai
+
+- Docker Desktop cấp ít hơn 8 GB RAM. Nhóm `ops` ở Lab 11 sẽ không khởi động đủ.
+- Tạo `.env` ở thư mục gốc repo thay vì `labs/`. `docker compose` đọc `.env` trong thư mục có `compose.yaml`.
+- Sửa `labs/.env` khi stack đang chạy. Container chỉ đọc biến môi trường lúc tạo, nên phải chạy lại `docker compose up -d`.
+
+## Cuối mỗi buổi
+
+Dừng container để trả RAM cho máy. Dữ liệu nằm trong volume nên vẫn còn:
+
+```bash
+docker compose --profile ops stop
+```
+
+Buổi sau chạy lại `docker compose up -d`, thêm `--profile ops` nếu đang làm Lab 11. Không dùng `docker compose down -v` giữa chừng: lệnh này xoá volume, mất dữ liệu và kết quả AI của các lab trước.
+
+## Nguồn
+
+- [Docker Compose](https://docs.docker.com/compose/)
+- [Profile trong Docker Compose](https://docs.docker.com/compose/how-tos/profiles/)
+- [Khóa Gemini API](https://ai.google.dev/gemini-api/docs/api-key)
+- [Giới hạn của Gemini API](https://ai.google.dev/gemini-api/docs/rate-limits)
+
+Đọc tiếp: [Lab 1](/vi/labs/lab-01).

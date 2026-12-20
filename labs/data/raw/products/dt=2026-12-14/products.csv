@@ -1,0 +1,121 @@
+product_id,product_name,category,supplier_id,description,list_price,cost_price,launched_at
+P001,Áo phao basic trắng,Áo khoác,NCC08,"Mũ tháo rời, túi trong lót nỉ, hợp vùng cao. Vải bông nhân tạo. Màu trắng.",760000,445000,2026-01-24
+P002,Áo len basic xám,Áo len,NCC02,"HÀNG MỚI VỀ!!! Không xù lông, giữ nhiệt tốt buổi tối. Vải len lông cừu. Màu xám. <br>LH NCC để biết thêm",490000,268000,2026-03-28
+P003,Áo hoodie basic xanh rêu,Áo khoác,NCC03,"Form rộng, bo tay dày. Vải nỉ bông. Màu xanh rêu.",430000,185000,2026-04-22
+P004,Áo thun basic xám,Áo thun,NCC07,"Thấm mồ hôi, mặc mát cả ngày. Vải cotton. Màu xám.",180000,89000,2026-04-07
+P005,Áo sơ mi basic xanh navy,ÁO SƠ MI,NCC04,"Ít nhăn, phom đứng, mặc đi làm lịch sự. Vải lụa. Màu xanh navy.",350000,174000,2025-09-12
+P006,Quần jean basic xanh rêu,Quần jean,NCC04,"Wash nhẹ, năm túi cổ điển. Vải denim. Màu xanh rêu.",420000,229000,2026-01-08
+P007,Quần tây basic xanh rêu,Quần tây,NCC05,"Ống suông, giữ nếp, mặc văn phòng. Vải tuyết mưa. Màu xanh rêu.",490000,217000,2026-04-22
+P008,Quần short basic nâu,Quần short,NCC05,"Nhẹ, túi có khoá kéo, xuống nước thoải mái. Vải linen. Màu nâu.",200000,91000,2026-04-05
+P009,Váy maxi basic đen,Váy đầm,NCC05,"Hoạ tiết nhiệt đới, vải mỏng nhẹ, hợp kỳ nghỉ hè. Vải lụa. Màu đen.",430000,238000,2026-03-31
+P010,Đầm dạ hội basic hồng phấn,Váy đầm,NCC01,"Dáng đuôi cá, đính đá tay, nổi bật trong sự kiện buổi tối. Vải satin. Màu hồng phấn.",1340000,614000,2026-01-16
+P011,Bộ pyjama basic be,Đồ ngủ,NCC07,"Quần dài lưng thun, không hằn da. Vải lụa. Màu be.",350000,153000,2026-04-10
+P012,Quần legging basic be,Đồ thể thao,NCC06,"Thấm hút nhanh, nâng đỡ khi chạy bộ. Vải nylon pha spandex. Màu be.",220000,116000,2025-08-14
+P013,Áo phao dáng rộng xanh rêu,Áo khoác,NCC06,"Mũ tháo rời, túi trong lót nỉ, hợp vùng cao. Vải bông nhân tạo. Màu xanh rêu.",710000,308000,2026-02-21
+P014,Áo len dáng rộng đen,ÁO LEN,NCC01,"Không xù lông, giữ nhiệt tốt buổi tối. Vải len lông cừu. Màu đen.",400000,177000,2026-05-22
+P015,Áo hoodie dáng rộng nâu,Áo khoác,NCC08,"HÀNG MỚI VỀ!!! Form rộng, bo tay dày. Vải nỉ bông. Màu nâu. <br>LH NCC để biết thêm",310000,181000,2026-04-15
+P016,Áo thun dáng rộng be,Áo thun,NCC07,"Cổ tròn, co giãn nhẹ, dễ phối. Vải cotton. Màu be.",130000,74000,2025-12-10
+P017,Áo sơ mi dáng rộng hồng phấn,Áo sơ mi,NCC05,"Cổ đức, cúc chìm, hợp gặp khách hàng. Vải lụa. Màu hồng phấn.",380000,164000,2025-10-07
+P018,Quần jean dáng rộng xanh navy,Quần jean,NCC04,"Wash nhẹ, năm túi cổ điển. Vải denim. Màu xanh navy.",540000,,2025-08-14
+P019,Quần tây dáng rộng be,Quần tây,NCC03,"HÀNG MỚI VỀ!!! Ống suông, giữ nếp, mặc văn phòng. Vải tuyết mưa. Màu be. <br>LH NCC để biết thêm",370000,193000,2025-12-06
+P020,Quần short dáng rộng xám,Quần short,NCC08,"Vải nhanh khô, có lưng thun, hợp nơi nhiều nắng và cát. Vải dù. Màu xám.",230000,99000,2025-11-14
+P021,Váy maxi dáng rộng nâu,Váy đầm,NCC01,"Hoạ tiết nhiệt đới, vải mỏng nhẹ, hợp kỳ nghỉ hè. Vải voan. Màu nâu.",660000,303000,2026-05-02
+P022,Đầm dạ hội dáng rộng xám,Váy đầm,NCC07,"HÀNG MỚI VỀ!!! Trễ vai, tôn dáng, dành cho dịp sang trọng. Vải ren. Màu xám. <br>LH NCC để biết thêm",1460000,787000,2026-03-04
+P023,Bộ pyjama dáng rộng xanh rêu,ĐỒ NGỦ,NCC02,"Quần dài lưng thun, không hằn da. Vải cotton. Màu xanh rêu.",290000,134000,2026-04-10
+P024,Quần legging dáng rộng xanh rêu,Đồ thể thao,NCC06,"Co giãn bốn chiều, không lộ khi squat. Vải nylon pha spandex. Màu xanh rêu.",340000,165000,2026-04-01
+P025,Áo phao dáng ôm be,Áo khoác,NCC03,"Ruột dày, cản gió tốt, mặc thoải mái khi nhiệt độ dưới 15 độ. Vải bông nhân tạo. Màu be.",760000,442000,2025-08-18
+P026,Áo len dáng ôm đen,Áo len,NCC03,"Sợi dệt dày, cổ cao ôm vừa, mặc trong áo khoác khi trời lạnh. Vải len acrylic. Màu đen.",390000,225000,2025-09-26
+P027,Áo hoodie dáng ôm trắng,Áo khoác,NCC02,"Lót nỉ bên trong, mũ hai lớp, hợp những ngày se lạnh. Vải nỉ bông. Màu trắng.",370000,167000,2025-08-29
+P028,Áo thun dáng ôm be,Áo thun,NCC07,"HÀNG MỚI VỀ!!! Thấm mồ hôi, mặc mát cả ngày. Vải cotton pha spandex. Màu be. <br>LH NCC để biết thêm",170000,77000,2025-09-29
+P029,Áo sơ mi dáng ôm xanh navy,Áo sơ mi,NCC06,"Cổ đức, cúc chìm, hợp gặp khách hàng. Vải linen. Màu xanh navy.",450000,257000,2026-02-01
+P030,Quần jean dáng ôm đen,Quần jean,NCC04,"Wash nhẹ, năm túi cổ điển. Vải denim co giãn. Màu đen.",460000,222000,2025-12-18
+P031,Quần tây dáng ôm nâu,Quần tây,NCC05,"Ống suông, giữ nếp, mặc văn phòng. Vải tuyết mưa. Màu nâu.",360000,204000,2025-11-12
+P032,Quần short dáng ôm nâu,QUẦN SHORT,NCC01,"Vải nhanh khô, có lưng thun, hợp nơi nhiều nắng và cát. Vải dù. Màu nâu.",200000,85000,2026-04-30
+P033,Váy maxi dáng ôm xanh navy,Váy đầm,NCC08,"Hoạ tiết nhiệt đới, vải mỏng nhẹ, hợp kỳ nghỉ hè. Vải voan. Màu xanh navy.",430000,248000,2026-02-28
+P034,Đầm dạ hội dáng ôm hồng phấn,Váy đầm,NCC06,"Trễ vai, tôn dáng, dành cho dịp sang trọng. Vải ren. Màu hồng phấn.",1090000,526000,2026-03-18
+P035,Bộ pyjama dáng ôm xanh rêu,Đồ ngủ,NCC04,"Mềm, rộng rãi, ngủ ngon giấc. Vải lụa. Màu xanh rêu.",410000,218000,2026-01-15
+P036,Quần legging dáng ôm trắng,Đồ thể thao,NCC05,"Co giãn bốn chiều, không lộ khi squat. Vải nylon pha spandex. Màu trắng.",350000,206000,2025-09-02
+P037,Áo phao cổ điển xám,Áo khoác,NCC04,"Ruột dày, cản gió tốt, mặc thoải mái khi nhiệt độ dưới 15 độ. Vải bông nhân tạo. Màu xám.",620000,339000,2026-04-03
+P038,Áo len cổ điển xanh navy,Áo len,NCC07,"HÀNG MỚI VỀ!!! Không xù lông, giữ nhiệt tốt buổi tối. Vải len lông cừu. Màu xanh navy. <br>LH NCC để biết thêm",400000,170000,2025-10-06
+P039,Áo hoodie cổ điển trắng,Áo khoác,NCC01,"Lót nỉ bên trong, mũ hai lớp, hợp những ngày se lạnh. Vải nỉ bông. Màu trắng.",480000,234000,2025-10-21
+P040,Áo thun cổ điển xanh navy,Áo thun,NCC05,"Cổ tròn, co giãn nhẹ, dễ phối. Vải cotton. Màu xanh navy.",180000,76000,2025-11-29
+P041,Áo sơ mi cổ điển trắng,ÁO SƠ MI,NCC01,"Ít nhăn, phom đứng, mặc đi làm lịch sự. Vải linen. Màu trắng.",390000,196000,2025-10-31
+P042,Quần jean cổ điển đen,Quần jean,NCC04,"Wash nhẹ, năm túi cổ điển. Vải denim co giãn. Màu đen.",550000,294000,2026-04-30
+P043,Quần tây cổ điển xanh navy,Quần tây,NCC07,"Cạp chun ẩn, ngồi lâu không cấn. Vải kaki. Màu xanh navy.",360000,161000,2026-04-21
+P044,Quần short cổ điển nâu,Quần short,NCC07,"Nhẹ, túi có khoá kéo, xuống nước thoải mái. Vải linen. Màu nâu.",200000,116000,2025-10-28
+P045,Váy maxi cổ điển nâu,Váy đầm,NCC07,"Hoạ tiết nhiệt đới, vải mỏng nhẹ, hợp kỳ nghỉ hè. Vải lụa. Màu nâu.",640000,306000,2026-02-06
+P046,Đầm dạ hội cổ điển đen,Váy đầm,NCC03,"Trễ vai, tôn dáng, dành cho dịp sang trọng. Vải satin. Màu đen.",1230000,681000,2026-05-15
+P047,Bộ pyjama cổ điển be,Đồ ngủ,NCC07,"HÀNG MỚI VỀ!!! Mềm, rộng rãi, ngủ ngon giấc. Vải lụa. Màu be. <br>LH NCC để biết thêm",380000,201000,2026-04-09
+P048,Quần legging cổ điển hồng phấn,Đồ thể thao,NCC08,"Co giãn bốn chiều, không lộ khi squat. Vải nylon pha spandex. Màu hồng phấn.",270000,116000,2025-08-25
+P049,Áo phao trẻ trung trắng,Áo khoác,NCC05,"Ruột dày, cản gió tốt, mặc thoải mái khi nhiệt độ dưới 15 độ. Vải lông vũ. Màu trắng.",600000,269000,2025-12-12
+P050,Áo len trẻ trung xám,ÁO LEN,NCC05,"HÀNG MỚI VỀ!!! Không xù lông, giữ nhiệt tốt buổi tối. Vải len acrylic. Màu xám. <br>LH NCC để biết thêm",530000,284000,2026-01-31
+P051,Áo hoodie trẻ trung hồng phấn,Áo khoác,NCC06,"Lót nỉ bên trong, mũ hai lớp, hợp những ngày se lạnh. Vải nỉ bông. Màu hồng phấn.",420000,203000,2025-10-04
+P052,Áo thun trẻ trung nâu,Áo thun,NCC03,"Thấm mồ hôi, mặc mát cả ngày. Vải cotton. Màu nâu.",240000,118000,2026-03-18
+P053,Áo sơ mi trẻ trung nâu,Áo sơ mi,NCC06,"Cổ đức, cúc chìm, hợp gặp khách hàng. Vải cotton. Màu nâu.",320000,190000,2025-09-08
+P054,Quần jean trẻ trung đen,Quần jean,NCC02,"HÀNG MỚI VỀ!!! Ống đứng, lưng cao, bền màu. Vải denim. Màu đen. <br>LH NCC để biết thêm",500000,280000,2026-01-11
+P055,Quần tây trẻ trung xanh navy,Quần tây,NCC07,"Cạp chun ẩn, ngồi lâu không cấn. Vải kaki. Màu xanh navy.",530000,256000,2026-02-23
+P056,Quần short trẻ trung hồng phấn,Quần short,NCC04,"HÀNG MỚI VỀ!!! Nhẹ, túi có khoá kéo, xuống nước thoải mái. Vải linen. Màu hồng phấn. <br>LH NCC để biết thêm",220000,99000,2026-03-07
+P057,Váy maxi trẻ trung xanh rêu,Váy đầm,NCC04,"Hoạ tiết nhiệt đới, vải mỏng nhẹ, hợp kỳ nghỉ hè. Vải lụa. Màu xanh rêu.",410000,227000,2026-02-06
+P058,Đầm dạ hội trẻ trung nâu,Váy đầm,NCC04,"Dáng đuôi cá, đính đá tay, nổi bật trong sự kiện buổi tối. Vải ren. Màu nâu.",970000,433000,2025-10-19
+P059,Bộ pyjama trẻ trung trắng,ĐỒ NGỦ,NCC06,"Quần dài lưng thun, không hằn da. Vải lụa. Màu trắng.",280000,,2026-01-13
+P060,Quần legging trẻ trung xám,Đồ thể thao,NCC01,"Thấm hút nhanh, nâng đỡ khi chạy bộ. Vải nylon pha spandex. Màu xám.",270000,156000,2025-12-12
+P061,Áo phao tối giản hồng phấn,Áo khoác,NCC02,"Mũ tháo rời, túi trong lót nỉ, hợp vùng cao. Vải bông nhân tạo. Màu hồng phấn.",960000,474000,2026-01-31
+P062,Áo len tối giản hồng phấn,Áo len,NCC05,"Sợi dệt dày, cổ cao ôm vừa, mặc trong áo khoác khi trời lạnh. Vải len acrylic. Màu hồng phấn.",480000,219000,2025-08-06
+P063,Áo hoodie tối giản hồng phấn,Áo khoác,NCC07,"Lót nỉ bên trong, mũ hai lớp, hợp những ngày se lạnh. Vải nỉ bông. Màu hồng phấn.",300000,164000,2025-10-22
+P064,Áo thun tối giản đen,Áo thun,NCC05,"Cổ tròn, co giãn nhẹ, dễ phối. Vải cotton. Màu đen.",200000,108000,2026-04-27
+P065,Áo sơ mi tối giản đen,Áo sơ mi,NCC01,"Ít nhăn, phom đứng, mặc đi làm lịch sự. Vải lụa. Màu đen.",450000,195000,2025-11-05
+P066,Quần jean tối giản xanh rêu,Quần jean,NCC02,"Wash nhẹ, năm túi cổ điển. Vải denim co giãn. Màu xanh rêu.",430000,223000,2025-12-07
+P067,Quần tây tối giản be,Quần tây,NCC08,"Cạp chun ẩn, ngồi lâu không cấn. Vải kaki. Màu be.",370000,175000,2026-05-17
+P068,Quần short tối giản xám,QUẦN SHORT,NCC06,"HÀNG MỚI VỀ!!! Vải nhanh khô, có lưng thun, hợp nơi nhiều nắng và cát. Vải linen. Màu xám. <br>LH NCC để biết thêm",290000,126000,2025-09-16
+P069,Váy maxi tối giản hồng phấn,Váy đầm,NCC02,"Hai dây, tà bay, lên hình đẹp dưới nắng. Vải voan. Màu hồng phấn.",630000,281000,2025-12-24
+P070,Đầm dạ hội tối giản xanh navy,Váy đầm,NCC08,"HÀNG MỚI VỀ!!! Trễ vai, tôn dáng, dành cho dịp sang trọng. Vải ren. Màu xanh navy. <br>LH NCC để biết thêm",1230000,642000,2025-10-05
+P071,Bộ pyjama tối giản be,Đồ ngủ,NCC06,"Quần dài lưng thun, không hằn da. Vải cotton. Màu be.",340000,149000,2026-03-18
+P072,Quần legging tối giản trắng,Đồ thể thao,NCC03,"Thấm hút nhanh, nâng đỡ khi chạy bộ. Vải nylon pha spandex. Màu trắng.",270000,121000,2025-10-23
+P073,Áo phao Hàn Quốc xanh navy,Áo khoác,NCC03,"Mũ tháo rời, túi trong lót nỉ, hợp vùng cao. Vải bông nhân tạo. Màu xanh navy.",950000,532000,2026-01-28
+P074,Áo len Hàn Quốc hồng phấn,Áo len,NCC03,"Không xù lông, giữ nhiệt tốt buổi tối. Vải len acrylic. Màu hồng phấn.",370000,208000,2025-09-16
+P075,Áo hoodie Hàn Quốc đen,Áo khoác,NCC07,"Lót nỉ bên trong, mũ hai lớp, hợp những ngày se lạnh. Vải nỉ bông. Màu đen.",320000,146000,2026-02-02
+P076,Áo thun Hàn Quốc xanh navy,Áo thun,NCC03,"HÀNG MỚI VỀ!!! Cổ tròn, co giãn nhẹ, dễ phối. Vải cotton pha spandex. Màu xanh navy. <br>LH NCC để biết thêm",220000,115000,2025-10-17
+P077,Áo sơ mi Hàn Quốc nâu,ÁO SƠ MI,NCC01,"Cổ đức, cúc chìm, hợp gặp khách hàng. Vải cotton. Màu nâu.",390000,178000,2025-08-24
+P078,Quần jean Hàn Quốc nâu,Quần jean,NCC01,"Ống đứng, lưng cao, bền màu. Vải denim. Màu nâu.",430000,191000,2026-02-11
+P079,Quần tây Hàn Quốc xanh navy,Quần tây,NCC01,"Cạp chun ẩn, ngồi lâu không cấn. Vải tuyết mưa. Màu xanh navy.",550000,317000,2025-11-10
+P080,Quần short Hàn Quốc trắng,Quần short,NCC01,"Nhẹ, túi có khoá kéo, xuống nước thoải mái. Vải linen. Màu trắng.",230000,105000,2025-08-06
+P081,Váy maxi Hàn Quốc trắng,Váy đầm,NCC07,"HÀNG MỚI VỀ!!! Hoạ tiết nhiệt đới, vải mỏng nhẹ, hợp kỳ nghỉ hè. Vải lụa. Màu trắng. <br>LH NCC để biết thêm",580000,274000,2026-05-20
+P082,Đầm dạ hội Hàn Quốc đen,Váy đầm,NCC02,"HÀNG MỚI VỀ!!! Trễ vai, tôn dáng, dành cho dịp sang trọng. Vải ren. Màu đen. <br>LH NCC để biết thêm",810000,421000,2026-05-08
+P083,Bộ pyjama Hàn Quốc be,Đồ ngủ,NCC02,"Mềm, rộng rãi, ngủ ngon giấc. Vải cotton. Màu be.",380000,172000,2025-09-29
+P084,Quần legging Hàn Quốc xám,Đồ thể thao,NCC06,"Thấm hút nhanh, nâng đỡ khi chạy bộ. Vải nylon pha spandex. Màu xám.",270000,146000,2026-05-21
+P085,Áo phao phối viền xanh rêu,Áo khoác,NCC01,"Mũ tháo rời, túi trong lót nỉ, hợp vùng cao. Vải bông nhân tạo. Màu xanh rêu.",900000,527000,2026-03-17
+P086,Áo len phối viền xanh navy,ÁO LEN,NCC07,"HÀNG MỚI VỀ!!! Không xù lông, giữ nhiệt tốt buổi tối. Vải len lông cừu. Màu xanh navy. <br>LH NCC để biết thêm",490000,256000,2025-09-30
+P087,Áo hoodie phối viền trắng,Áo khoác,NCC05,"Lót nỉ bên trong, mũ hai lớp, hợp những ngày se lạnh. Vải nỉ bông. Màu trắng.",300000,157000,2026-05-06
+P088,Áo thun phối viền xám,Áo thun,NCC05,"Thấm mồ hôi, mặc mát cả ngày. Vải cotton pha spandex. Màu xám.",190000,92000,2026-01-13
+P089,Áo sơ mi phối viền xám,Áo sơ mi,NCC01,"Ít nhăn, phom đứng, mặc đi làm lịch sự. Vải lụa. Màu xám.",470000,208000,2026-03-08
+P090,Quần jean phối viền nâu,Quần jean,NCC01,"HÀNG MỚI VỀ!!! Wash nhẹ, năm túi cổ điển. Vải denim. Màu nâu. <br>LH NCC để biết thêm",490000,288000,2025-12-26
+P091,Quần tây phối viền đen,Quần tây,NCC08,"Ống suông, giữ nếp, mặc văn phòng. Vải tuyết mưa. Màu đen.",470000,250000,2026-02-12
+P092,Quần short phối viền nâu,Quần short,NCC06,"Nhẹ, túi có khoá kéo, xuống nước thoải mái. Vải linen. Màu nâu.",270000,145000,2025-10-28
+P093,Váy maxi phối viền đen,Váy đầm,NCC06,"Hoạ tiết nhiệt đới, vải mỏng nhẹ, hợp kỳ nghỉ hè. Vải lụa. Màu đen.",390000,184000,2026-01-25
+P094,Đầm dạ hội phối viền trắng,Váy đầm,NCC07,"Dáng đuôi cá, đính đá tay, nổi bật trong sự kiện buổi tối. Vải satin. Màu trắng.",1010000,,2025-11-14
+P095,Bộ pyjama phối viền xanh rêu,ĐỒ NGỦ,NCC07,"HÀNG MỚI VỀ!!! Quần dài lưng thun, không hằn da. Vải cotton. Màu xanh rêu. <br>LH NCC để biết thêm",390000,194000,2026-01-04
+P096,Quần legging phối viền nâu,Đồ thể thao,NCC06,"HÀNG MỚI VỀ!!! Thấm hút nhanh, nâng đỡ khi chạy bộ. Vải nylon pha spandex. Màu nâu. <br>LH NCC để biết thêm",260000,151000,2025-12-28
+P097,Áo phao in hoạ tiết đen,Áo khoác,NCC01,"Mũ tháo rời, túi trong lót nỉ, hợp vùng cao. Vải lông vũ. Màu đen.",760000,337000,2026-05-18
+P098,Áo len in hoạ tiết be,Áo len,NCC01,"Không xù lông, giữ nhiệt tốt buổi tối. Vải len acrylic. Màu be.",520000,230000,2025-10-16
+P099,Áo hoodie in hoạ tiết xanh rêu,Áo khoác,NCC06,"HÀNG MỚI VỀ!!! Lót nỉ bên trong, mũ hai lớp, hợp những ngày se lạnh. Vải nỉ bông. Màu xanh rêu. <br>LH NCC để biết thêm",330000,146000,2025-10-25
+P100,Áo thun in hoạ tiết đen,Áo thun,NCC05,"Thấm mồ hôi, mặc mát cả ngày. Vải cotton pha spandex. Màu đen.",160000,88000,2026-01-08
+P101,Áo sơ mi in hoạ tiết xanh rêu,Áo sơ mi,NCC04,"Ít nhăn, phom đứng, mặc đi làm lịch sự. Vải lụa. Màu xanh rêu.",460000,254000,2026-02-02
+P102,Quần jean in hoạ tiết trắng,Quần jean,NCC02,"HÀNG MỚI VỀ!!! Ống đứng, lưng cao, bền màu. Vải denim. Màu trắng. <br>LH NCC để biết thêm",490000,270000,2025-10-04
+P103,Quần tây in hoạ tiết trắng,Quần tây,NCC02,"HÀNG MỚI VỀ!!! Cạp chun ẩn, ngồi lâu không cấn. Vải kaki. Màu trắng. <br>LH NCC để biết thêm",410000,207000,2026-04-02
+P104,Quần short in hoạ tiết đen,QUẦN SHORT,NCC02,"Vải nhanh khô, có lưng thun, hợp nơi nhiều nắng và cát. Vải dù. Màu đen.",220000,129000,2026-03-18
+P105,Váy maxi in hoạ tiết trắng,Váy đầm,NCC04,"Hai dây, tà bay, lên hình đẹp dưới nắng. Vải lụa. Màu trắng.",470000,200000,2025-12-04
+P106,Đầm dạ hội in hoạ tiết xanh navy,Váy đầm,NCC08,"Dáng đuôi cá, đính đá tay, nổi bật trong sự kiện buổi tối. Vải ren. Màu xanh navy.",1440000,749000,2026-02-02
+P107,Bộ pyjama in hoạ tiết đen,Đồ ngủ,NCC04,"Quần dài lưng thun, không hằn da. Vải cotton. Màu đen.",340000,152000,2026-03-12
+P108,Quần legging in hoạ tiết đen,Đồ thể thao,NCC06,"Co giãn bốn chiều, không lộ khi squat. Vải nylon pha spandex. Màu đen.",220000,107000,2025-12-08
+P109,Áo phao trơn hồng phấn,Áo khoác,NCC06,"Ruột dày, cản gió tốt, mặc thoải mái khi nhiệt độ dưới 15 độ. Vải lông vũ. Màu hồng phấn.",760000,416000,2026-03-10
+P110,Áo len trơn xám,Áo len,NCC02,"Không xù lông, giữ nhiệt tốt buổi tối. Vải len lông cừu. Màu xám.",450000,218000,2026-05-18
+P111,Áo hoodie trơn be,Áo khoác,NCC07,"Form rộng, bo tay dày. Vải nỉ bông. Màu be.",430000,221000,2026-02-28
+P112,Áo thun trơn đen,Áo thun,NCC05,"Thấm mồ hôi, mặc mát cả ngày. Vải cotton pha spandex. Màu đen.",150000,75000,2026-03-01
+P113,Áo sơ mi trơn trắng,ÁO SƠ MI,NCC02,"HÀNG MỚI VỀ!!! Cổ đức, cúc chìm, hợp gặp khách hàng. Vải linen. Màu trắng. <br>LH NCC để biết thêm",360000,176000,2025-11-09
+P114,Quần jean trơn xanh navy,Quần jean,NCC01,"HÀNG MỚI VỀ!!! Ống đứng, lưng cao, bền màu. Vải denim co giãn. Màu xanh navy. <br>LH NCC để biết thêm",520000,235000,2026-04-24
+P115,Quần tây trơn be,Quần tây,NCC08,"HÀNG MỚI VỀ!!! Ống suông, giữ nếp, mặc văn phòng. Vải tuyết mưa. Màu be. <br>LH NCC để biết thêm",530000,266000,2026-01-21
+P116,Quần short trơn đen,Quần short,NCC05,"Nhẹ, túi có khoá kéo, xuống nước thoải mái. Vải dù. Màu đen.",300000,154000,2025-12-29
+P117,Váy maxi trơn đen,Váy đầm,NCC05,"Hai dây, tà bay, lên hình đẹp dưới nắng. Vải voan. Màu đen.",650000,378000,2026-04-30
+P118,Đầm dạ hội trơn nâu,Váy đầm,NCC07,"Dáng đuôi cá, đính đá tay, nổi bật trong sự kiện buổi tối. Vải ren. Màu nâu.",970000,534000,2025-11-02
+P119,Bộ pyjama trơn xanh rêu,Đồ ngủ,NCC01,"Quần dài lưng thun, không hằn da. Vải cotton. Màu xanh rêu.",390000,196000,2026-01-21
+P120,Quần legging trơn be,Đồ thể thao,NCC06,"Thấm hút nhanh, nâng đỡ khi chạy bộ. Vải nylon pha spandex. Màu be.",300000,177000,2025-12-20

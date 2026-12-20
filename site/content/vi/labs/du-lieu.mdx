@@ -1,0 +1,62 @@
+---
+title: "Dữ liệu"
+description: "Tám bảng, 12 ảnh phiếu nhập và bộ đáp án: schema, lỗi dữ liệu có chủ đích và vị trí file."
+section: labs
+order: 2
+---
+
+Dữ liệu phủ một vòng đời đơn hàng: hành vi trên app và web, đặt hàng, trả hàng và đánh giá, cùng danh mục sản phẩm và tồn kho.
+
+## Các bảng
+
+Dữ liệu từ 01/06/2026 tới 14/12/2026. Riêng `web_events` bắt đầu từ 01/11/2026.
+
+| Bảng | Grain | Cột đáng chú ý | Số dòng |
+|---|---|---|---|
+| orders | Một đơn hàng | channel, status, discount_amount | 2.478 |
+| order_items | Một sản phẩm trong một đơn | size, quantity, unit_price | 3.775 |
+| returns | Một lần trả hàng | reason_code, refund_amount | 220 |
+| customers | Một khách | city, acquisition_source, updated_at | 630 |
+| products | Một sản phẩm | category, supplier_id, description | 120 |
+| inventory | Tồn kho của một size | on_hand | 480 |
+| reviews | Một đánh giá | rating, review_text | 563 |
+| web_events | Một hành động trên app hoặc web | event_type, search | 4.799 |
+
+**12 ảnh phiếu nhập kho** ghi nhà cung cấp, mã hàng, size, số lượng và giá vốn.
+
+## Khoá nối
+
+| Từ | Tới | Cột |
+|---|---|---|
+| order_items | orders | order_id |
+| order_items | products | product_id |
+| orders | customers | customer_id |
+| returns | order_items | order_id, line_no |
+| reviews | products, orders, customers | product_id, order_id, customer_id |
+| inventory | products | product_id |
+| products | nhà cung cấp | supplier_id |
+
+## Lỗi dữ liệu
+
+Các lỗi thường gặp ở dữ liệu nguồn được đưa vào có chủ đích, và được xử lý ở Lab 2, Lab 3 và Lab 5.
+
+- Đơn hàng và khách có dòng trùng, nên số dòng ở trên lớn hơn số đơn và số khách thật.
+- Cửa hàng ghi ngày kiểu `09/07/2026 10:53`, app và web ghi kiểu `2026-07-09 10:53:00`.
+- Cùng một thành phố được viết nhiều cách.
+- Vài sản phẩm bán ra không có trong danh mục.
+- Một ngày thiếu toàn bộ đơn từ app. `mart_daily_sales` vẫn có dòng 0 đơn cho ngày đó, để lỗi hiện ra khi xem số liệu.
+- Phần lớn lý do trả hàng chỉ ghi là "khac".
+- Ba sản phẩm thiếu giá vốn, và một phiếu nhập có tổng tiền cộng sai.
+
+## Vị trí file
+
+| Thư mục | Nội dung | Dùng khi |
+|---|---|---|
+| `labs/data/raw` | Tám bảng, mỗi bảng chia theo thư mục `dt=YYYY-MM-DD` | Từ Lab 1 |
+| `labs/data/day2` | File tới muộn, gồm đơn bị thiếu và đơn mới | Các lab hiện tại chưa dùng tới |
+| `labs/data/receipts` | Ảnh phiếu nhập kho | Lab 5 |
+| `labs/data/truth` | Đáp án để chấm điểm AI, **không đưa vào prompt**. Mỗi lab nạp đúng file mình cần | Lab 3, 4, 5, 6 |
+
+Dữ liệu được sinh bằng `labs/data/generate.py` và `generate_receipts.py`. Chạy lại script luôn ra cùng dữ liệu, nên đáp án trong các bài lab không đổi.
+
+Đọc tiếp: [Lab 0](/vi/labs/lab-00).

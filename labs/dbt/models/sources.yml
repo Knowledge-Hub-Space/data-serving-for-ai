@@ -1,0 +1,8 @@
+version: 2
+sources:
+  - name: shop_raw
+    description: Bảng nạp nguyên trạng từ file nguồn ở Lab 1.
+    tables: [{name: products}, {name: customers}, {name: orders}, {name: order_items}, {name: returns}, {name: inventory}, {name: reviews}, {name: web_events}]
+  - name: shop_ai
+    description: Bảng do AI processor tạo ở Lab 3 tới 5.
+    tables: [{name: review_insight}]

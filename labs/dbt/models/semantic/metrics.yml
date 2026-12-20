@@ -1,0 +1,47 @@
+# Metric: công thức có tên. Mọi consumer hỏi "doanh thu" đều ra cùng một câu SQL.
+metrics:
+  - name: doanh_thu
+    label: Doanh thu
+    description: Doanh thu thuần, đơn vị đồng. Hỏi doanh thu mà không nói rõ thì dùng metric này.
+    type: simple
+    type_params:
+      measure: net_revenue
+
+  - name: gia_tri_niem_yet
+    label: Giá trị hàng theo giá niêm yết
+    description: Gồm cả đơn huỷ. Không phải doanh thu.
+    type: simple
+    type_params:
+      measure: gross_amount
+
+  - name: so_don
+    label: Số đơn
+    type: simple
+    type_params:
+      measure: order_count
+
+  - name: so_dong_bi_tra
+    label: Số dòng hàng bị trả
+    type: simple
+    type_params:
+      measure: returned_lines
+
+  - name: so_dong_da_giao
+    label: Số dòng hàng đã giao
+    type: simple
+    type_params:
+      measure: delivered_lines
+
+  - name: ty_le_tra_hang
+    label: Tỷ lệ trả hàng
+    description: Dòng hàng bị trả chia dòng hàng đã giao. Mẫu số không gồm đơn huỷ và đơn đang giao.
+    type: ratio
+    type_params:
+      numerator: so_dong_bi_tra
+      denominator: so_dong_da_giao
+
+  - name: so_binh_luan
+    label: Số bình luận
+    type: simple
+    type_params:
+      measure: review_count

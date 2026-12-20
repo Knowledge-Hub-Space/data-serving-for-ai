@@ -1,0 +1,24 @@
+# Máy cá nhân
+.DS_Store
+.idea/
+.venv/
+.claude/
+
+# Khóa API và biến môi trường riêng của từng máy
+.env
+labs/.env
+
+# Sinh ra khi chạy
+labs/dbt/target/
+labs/dbt/logs/
+labs/dbt/dbt_packages/
+__pycache__/
+.ipynb_checkpoints/
+*.pyc
+labs/agents/*/.adk/
+
+# Site
+site/node_modules/
+site/.next/
+site/out/
+training/build/node_modules/

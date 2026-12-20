@@ -1,0 +1,187 @@
+---
+title: "[Serving] Lab 8 · Semantic layer bằng dbt MetricFlow"
+description: "Khai báo metric, dimension và quan hệ giữa bảng trong YAML. MetricFlow sinh SQL từ định nghĩa, nên cùng câu hỏi luôn ra cùng con số."
+section: labs
+order: 13
+---
+
+## Mục đích
+
+Mô tả cột ở Lab 2 nói `net_revenue` là doanh thu thuần. Nhưng mô tả không nói được tỷ lệ trả hàng chia cho mẫu số nào, `fct_order_item` nối với `dim_product` qua cột nào, hay doanh thu tháng 11 lọc theo cột ngày nào. Một LLM tự viết SQL phải đoán các chỗ đó.
+
+Semantic layer ghi lại các định nghĩa này ở một chỗ, để người, dashboard và agent ở Lab 9 dùng chung.
+
+Semantic layer là dạng dữ liệu thứ tư, nhưng khác ba dạng trước:
+
+| | Bảng, vector, graph | Semantic layer |
+|---|---|---|
+| Chứa gì | Dữ liệu | Định nghĩa về dữ liệu |
+| Đơn vị nhỏ nhất | Một dòng, một vector, một node hay cạnh | Một metric, một dimension, một quan hệ |
+| Phạm vi | Một bài toán: tìm sản phẩm, gợi ý mua kèm | Cả business: doanh thu, đơn hàng, trả hàng |
+| Dựng trên | Tầng nào cũng được, kể cả raw | Chỉ tầng mart |
+
+Semantic layer chỉ đặt tên cho dữ liệu, không sửa được dữ liệu. Nếu `net_revenue` còn tính cả đơn huỷ thì metric `doanh_thu` vẫn sai, dù định nghĩa viết rất rõ. Vì vậy Lab 8 đứng sau Lab 2.
+
+### Semantic layer không phải metadata
+
+Cả hai đều có mô tả cột và từ điển thuật ngữ, nên dễ nhầm. Khác nhau ở phạm vi và người dùng.
+
+| | Semantic layer | Metadata |
+|---|---|---|
+| Phạm vi | Chỉ tầng mart, phần business dùng | Toàn bộ hệ thống: raw, staging, mart, code, DAG, job |
+| Trả lời câu hỏi | Con số này nghĩa là gì, tính thế nào | Bảng này ở đâu, job nào tạo ra, chạy lúc nào, có lỗi không |
+| Gồm | Entity, relationship, dimension, metric, từ vựng | Schema, mô tả, lineage, lịch sử job, kết quả test |
+| Ai dùng | Người làm business, AI consumer | Data engineer, AI operator |
+| Ví dụ trong shop | Doanh thu là tổng `net_revenue`. "GMV" không phải doanh thu | `shop_raw.orders.order_ts` có hai định dạng ngày. Task nào của Airflow lỗi hôm nay |
+| Ở bộ lab | MetricFlow, Lab 8 | OpenMetadata, Airflow, Gitea, `pg_catalog`, Lab 11 |
+
+## Một semantic layer gồm những gì
+
+dbt, LookML, Cube hay Snowflake semantic view gọi tên khác nhau, nhưng cùng có năm thành phần lõi. Công cụ dành cho AI thêm hai thành phần nữa.
+
+| Thành phần | Nghĩa | Ví dụ trong shop | Nằm ở |
+|---|---|---|---|
+| **1. Entity và grain** | Đối tượng nghiệp vụ, một dòng là gì, khoá là gì | `order_item`: một dòng là một sản phẩm trong một đơn. `product`: một dòng là một sản phẩm | `semantic_models.yml` |
+| **2. Relationship** | Hai entity nối nhau qua khoá nào | `order_item` có khoá ngoài `product`, nối với khoá chính của `product` | `semantic_models.yml`, qua entity |
+| **3. Dimension** | Cột để cắt và lọc, gồm cả chiều thời gian | `order_date` là thời gian. `channel`, `category`, `supplier_id`, `ly_do` là chiều cắt | `semantic_models.yml` |
+| **4. Metric** | Công thức tổng hợp, có tên | `doanh_thu` là tổng `net_revenue`. `ty_le_tra_hang` là dòng bị trả chia dòng đã giao | `metrics.yml` |
+| **5. Từ vựng** | Từ người dùng nói, trỏ về metric hay dimension nào | "Doanh số", "revenue" là `doanh_thu`. "GMV" là `gia_tri_niem_yet`, tổng `gross_amount`, không phải doanh thu | `labs/semantic/glossary.csv` |
+| 6. Câu truy vấn mẫu | Câu hỏi hay gặp, đã chạy thử | `doanh_thu_theo_thang`, thêm bộ lọc tháng khi chạy | `saved_queries.yml` |
+| 7. Guardrail | Điều agent không được làm | Không đưa tên, email khách. Không đoán lợi nhuận | `labs/semantic/instructions.md` |
+
+Năm dòng đầu là semantic layer theo nghĩa của ngành. Hai dòng cuối giúp AI hỏi đúng và hỏi an toàn. MetricFlow giữ thành phần 1 tới 4 và 6. Từ vựng và guardrail không có chỗ trong YAML của MetricFlow, nên nằm ở hai file Lab 9 nạp vào agent.
+
+## Ghép các thành phần cho một câu hỏi
+
+**Câu 1: "Doanh số kênh app tháng 11/2026?"**
+
+| Thành phần | Lấy ra được gì từ câu hỏi |
+|---|---|
+| Từ vựng | "Doanh số" là metric `doanh_thu` |
+| Metric | Tổng `net_revenue` |
+| Entity | `net_revenue` nằm ở `order_item`, tức `fct_order_item` |
+| Dimension | `order_item__channel = 'app'`. Chiều thời gian `metric_time` là tháng 11 |
+| Relationship | Không cần nối, mọi cột đều ở một bảng |
+
+Kết quả: 134.201.000 đồng.
+
+**Câu 2: "Tỷ lệ trả hàng của quần jean NCC04?"**
+
+| Thành phần | Lấy ra được gì từ câu hỏi |
+|---|---|
+| Từ vựng | "NCC04" là giá trị của dimension `product__supplier_id` |
+| Metric | `ty_le_tra_hang`, mẫu số là dòng hàng đã giao |
+| Dimension | `product__category = 'Quần jean'`, `product__supplier_id = 'NCC04'`. Hai cột này nằm ở `dim_product` |
+| Relationship | Metric ở `order_item`, dimension ở `product`, nên phải nối qua entity `product`. Quan hệ nhiều-một nên phép nối không nhân dòng |
+
+Kết quả: 0,336, tức 42 dòng bị trả trên 125 dòng đã giao.
+
+Thiếu thành phần nào thì AI phải đoán phần đó. Thiếu từ vựng thì "doanh số" có thể bị hiểu thành `gross_amount`, ra 380.790.000 thay vì 309.283.256 cho tháng 11. Thiếu relationship thì AI có thể nối sai cột. Thiếu metric thì mẫu số của tỷ lệ trả hàng có thể là mọi dòng hàng, kể cả đơn huỷ.
+
+## Semantic layer kiểu context và kiểu biên dịch
+
+| | Kiểu context | Kiểu biên dịch, dùng trong lab |
+|---|---|---|
+| Định nghĩa nằm ở | Thuật ngữ, câu mẫu và hướng dẫn đưa cho LLM | Metric, dimension và entity trong YAML |
+| Ai viết SQL | LLM, dựa trên context | MetricFlow, biên dịch từ định nghĩa |
+| Cùng câu hỏi hỏi hai lần | Có thể ra hai câu SQL khác nhau | Luôn ra cùng một câu SQL |
+
+Đây là semantic layer **kiểu biên dịch**. Agent chỉ chọn metric, dimension và bộ lọc. Phần dễ sai nhất, viết SQL, không còn do LLM làm.
+
+## Các khối của MetricFlow
+
+| Khối | Là gì | Trong bộ lab |
+|---|---|---|
+| Semantic model | Một bảng dbt kèm entity, dimension và measure của nó | `order_item` trên `fct_order_item`, `product` trên `dim_product`, `review` trên `fct_review` |
+| Entity | Khoá. Hai semantic model có chung entity thì MetricFlow tự nối | `product` là khoá chính của `product`, khoá ngoài của `order_item` và `review` |
+| Dimension | Cột để chia nhóm hoặc lọc | `channel`, `status`, `category`, `supplier_id`, `cam_xuc`, `ly_do`, `order_date` |
+| Measure | Phép gộp trên một cột | `net_revenue` (sum), `order_count` (count distinct `order_id`), `delivered_lines` |
+| Metric | Công thức có tên, đọc từ measure hoặc metric khác | `doanh_thu`, `so_don`, `ty_le_tra_hang`, `so_binh_luan` |
+| Saved query | Câu hỏi hay gặp, đã chạy thử | `doanh_thu_theo_thang`, `ty_le_tra_theo_ncc_danh_muc`, `ly_do_binh_luan_tieu_cuc_theo_ncc` |
+| Time spine | Bảng có mọi ngày, để gộp theo ngày, tháng | `metricflow_time_spine`, 730 ngày |
+
+Tỷ lệ trả hàng là metric kiểu `ratio`: tử số `so_dong_bi_tra`, mẫu số `so_dong_da_giao`. Mẫu số đã chốt là dòng hàng đã giao, không ai phải đoán lại.
+
+Phần MetricFlow không giữ, gồm vai trò của agent, quy tắc chọn metric, guardrail và từ vựng, nằm ở `labs/semantic/instructions.md` và `labs/semantic/glossary.csv`. Lab 9 nạp hai file này vào agent.
+
+## Các bước
+
+Các lệnh chạy trong thư mục `dbt` của container:
+
+```bash
+docker compose exec -w /home/jovyan/labs/dbt jupyter bash
+```
+
+**1. Dựng các bảng semantic layer cần.** `fct_review` ghép nhãn AI của Lab 3 với ngày của bình luận.
+
+```bash
+dbt build --profiles-dir . --select semantic
+```
+
+**2. Kiểm tra định nghĩa.**
+
+```bash
+mf validate-configs
+```
+
+**3. Hỏi bằng metric.**
+
+```bash
+mf query --metrics doanh_thu --group-by metric_time__month --order metric_time__month
+mf query --metrics doanh_thu --group-by order_item__channel --where "{{ TimeDimension('metric_time', 'month') }} = '2026-11-01'"
+mf query --saved-query ty_le_tra_theo_ncc_danh_muc --order -ty_le_tra_hang --limit 3
+mf query --saved-query doanh_thu_theo_thang --where "{{ TimeDimension('metric_time', 'month') }} = '2026-10-01'"
+```
+
+Lệnh cuối chạy câu truy vấn mẫu, thêm bộ lọc tháng lúc chạy. Một câu mẫu dùng được cho mọi tháng.
+
+**4. Xem SQL MetricFlow sinh ra.** Thêm `--explain` vào cuối một lệnh. Câu tỷ lệ trả hàng theo nhà cung cấp có `LEFT JOIN` tới `dim_product`, dù lệnh không nhắc tới bảng nào: MetricFlow nối qua entity `product`.
+
+**5. Thêm một metric.** Viết metric `gia_tri_don_trung_binh` kiểu `ratio`, tử số `doanh_thu`, mẫu số `so_don`, vào `metrics.yml`. Chạy lại `mf validate-configs` rồi hỏi theo kênh.
+
+## Tự kiểm tra
+
+- `dbt build --select semantic` báo `ERROR=0`. `metricflow_time_spine` có 730 ngày, `fct_review` có đúng số bình luận đã gắn nhãn ở Lab 3.
+- `mf validate-configs` báo 0 lỗi cho semantic model, dimension, entity, measure và metric.
+- Doanh thu theo tháng:
+
+| Tháng | Doanh thu, đồng |
+|---|---|
+| 06/2026 | 201.827.000 |
+| 07/2026 | 217.289.000 |
+| 08/2026 | 242.090.000 |
+| 09/2026 | 272.231.000 |
+| 10/2026 | 270.221.000 |
+| 11/2026 | 309.283.256 |
+| 12/2026, tới ngày 14 | 145.364.000 |
+
+Tháng 11 khớp với câu SQL ở Lab 2. Câu truy vấn mẫu với bộ lọc tháng 10 ra 270.221.000, đúng dòng tháng 10 ở trên.
+
+- Doanh thu tháng 11 theo kênh: app 134.201.000, web 117.174.357, cửa hàng 57.907.899 đồng.
+- `ty_le_tra_theo_ncc_danh_muc`: Quần jean của NCC04 đứng đầu với 0,336, rồi Áo thun của NCC07 với 0,133 và Quần short của NCC05 với 0,125. Khớp với câu hỏi kinh doanh ở Lab 2.
+- `ly_do_binh_luan_tieu_cuc_theo_ncc` trên mẫu 120 bình luận của Lab 3: NCC04 có 7 bình luận chê `chat_size`, nhiều nhất trong các cặp nhà cung cấp và lý do.
+- Bài tập ở bước 5: giá trị đơn trung bình tháng 11 là 714.478 đồng ở web, 688.210 ở app, 579.079 ở cửa hàng.
+
+## Dễ sai
+
+- Viết metric `ratio` trỏ thẳng vào measure. Tử số và mẫu số phải là metric, nên cần thêm hai metric `simple` trước.
+- Measure không có `agg_time_dimension`. MetricFlow không biết lọc theo tháng bằng cột ngày nào và báo lỗi khi validate.
+- Quên dựng `metricflow_time_spine`. Gộp theo `metric_time` không chạy được.
+- Sửa định nghĩa trong YAML mà không chạy lại `dbt parse`. MetricFlow đọc `semantic_manifest.json`, file này chỉ đổi khi dbt parse lại.
+
+## Ghi chú cho production
+
+- **Từ vựng dùng chung với catalog.** OpenMetadata ở Lab 11 có business glossary. Đưa `glossary.csv` vào đó thì catalog và agent dùng chung một bộ từ vựng.
+- **Nhiều công cụ cùng đọc.** Dashboard, notebook và agent cùng gọi MetricFlow thì cùng ra một con số. Không công cụ nào giữ bản sao của công thức.
+- **Định nghĩa nằm trong git.** Đổi metric là đổi file YAML, qua review như code. `dbt parse` chạy trong CI phát hiện định nghĩa hỏng trước khi agent đọc.
+
+## Nguồn
+
+- [dbt Semantic Layer và MetricFlow](https://docs.getdbt.com/docs/build/about-metricflow)
+- [Semantic model](https://docs.getdbt.com/docs/build/semantic-models)
+- [Metric kiểu ratio](https://docs.getdbt.com/docs/build/ratio)
+- [Saved query](https://docs.getdbt.com/docs/build/saved-queries)
+- [MetricFlow time spine](https://docs.getdbt.com/docs/build/metricflow-time-spine)
+- [Lệnh mf](https://docs.getdbt.com/docs/build/metricflow-commands)
+
+Đọc tiếp: [Lab 9](/vi/labs/lab-09).

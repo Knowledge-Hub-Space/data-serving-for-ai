@@ -1,0 +1,215 @@
+---
+title: "[AI Operator] Lab 11 · Agent vận hành đọc metadata"
+description: "Bật OpenMetadata, Airflow và Gitea, nạp metadata và lineage, rồi dựng agent chỉ đọc để kiểm kê, lần lineage và chẩn đoán job lỗi."
+section: labs
+order: 16
+---
+
+## Mục đích
+
+Lab 9 và Lab 10 là **AI consumer**: agent đọc dữ liệu để trả lời người dùng. Lab này là **AI operator**: agent đọc **metadata** của Data Platform để giúp data engineer vận hành.
+
+| | AI consumer | AI operator |
+|---|---|---|
+| Đọc | Bảng, vector, graph, semantic layer | File, schema, code, lịch chạy, log, lineage, runbook |
+| Câu hỏi ví dụ | Doanh thu tháng 11 là bao nhiêu? | Bảng doanh thu được tạo từ đâu? Job nào lỗi? |
+| Người dùng | Người làm business, khách hàng | Data engineer |
+
+Lab dùng **Airflow, Gitea và OpenMetadata**, gần với một Data Platform đang vận hành.
+
+## Độ trưởng thành quyết định agent làm được gì
+
+AI operator chỉ làm tốt khi Data Platform đã chuẩn: code nằm trên git, pipeline chạy qua công cụ điều phối, mọi thứ có log. Việc vận hành nào giao được cho agent phụ thuộc vào độ trưởng thành của Data Platform.
+
+| Độ trưởng thành | Có gì | Agent operator làm được |
+|---|---|---|
+| Chạy tay | Code trong repo, chạy bằng tay | Kiểm kê, đọc lỗi job, lần lineage từ lịch sử câu lệnh |
+| Có điều phối | Thêm DAG, lịch chạy, log task | Thêm: biết task nào hỏng, đọc đúng dòng lỗi, biết task chạy file code nào |
+| Có quản trị | Thêm catalog, lineage tự động, test chất lượng, runbook | Thêm: đánh giá ảnh hưởng, đề xuất bản sửa cho người duyệt |
+
+Bộ lab ở mức **có điều phối** và một phần **có quản trị**: Airflow chạy pipeline, Gitea giữ code, OpenMetadata ghép lineage, dbt có test và mô tả.
+
+## Metadata nằm ở đâu
+
+| Nhóm | Nằm ở | Ví dụ | Agent đọc bằng |
+|---|---|---|---|
+| Lưu trữ | Ceph | Thư mục `raw/<bảng>/dt=...`, số file, dung lượng, lần ghi cuối | `list_storage`, S3 API |
+| Warehouse | PostgreSQL, `pg_catalog`, `pg_stat_user_tables` | Bảng, số dòng, dung lượng, mô tả, số lượt đọc, lần đọc cuối | `list_tables`, `describe_table`, `run_select`, `dry_run_sql` |
+| Danh mục và lineage | OpenMetadata | Mô tả bảng, bảng nào sinh ra bảng nào, DAG nào chạy | 3 tool đọc của MCP server: `search_metadata`, `get_entity_details`, `get_entity_lineage` |
+| Code | Gitea, repo `shop-data-platform` | Model dbt, file SQL, DAG | `list_code_files`, `read_code_file`, Gitea API |
+| Điều phối | Airflow | Lần chạy lỗi, dòng lỗi trong log | `failed_runs`, Airflow REST API |
+| Hướng dẫn vận hành | `agents/shop_ops/runbook.md` | Job lỗi thì xem gì trước, xem gì sau | Nạp vào instruction của agent |
+
+## Lineage đến từ đâu
+
+OpenMetadata ghép lineage từ ba nguồn, mỗi nguồn là một workflow ingestion trong `labs/metadata`:
+
+| Workflow | Đọc gì | Cho lineage nào |
+|---|---|---|
+| `ingest_postgres.yaml` | Schema, bảng, cột, mô tả từ PostgreSQL | Không, chỉ danh mục |
+| `ingest_dbt.yaml` | `manifest.json`, `catalog.json`, `run_results.json` của dbt | raw → staging → mart → graph, kèm test |
+| `ingest_postgres_lineage.yaml` | Câu lệnh đã chạy, ghi trong `pg_stat_statements` | Bảng tạo bằng SQL ngoài dbt |
+| `ingest_airflow.yaml` | Database của Airflow | DAG, task, trạng thái các lần chạy |
+
+`pg_stat_statements` được bật sẵn trong `compose.yaml`. Thiếu nó, OpenMetadata không thấy được câu SQL nào ngoài dbt.
+
+## Lớp metadata interface
+
+| Lớp | Trong bộ lab |
+|---|---|
+| **Data Platform** | Ceph, PostgreSQL, dbt, Airflow, Gitea |
+| **Metadata** | Danh sách file, `pg_catalog`, `pg_stat_user_tables`, OpenMetadata, log Airflow, code trong Gitea, `runbook.md` |
+| **Metadata interface** | 11 tool của agent: 8 hàm Python và 3 tool đọc của MCP server OpenMetadata |
+| **Agent** | `shop_ops`: nạp runbook vào instruction, gọi tool khi cần |
+
+Interface có hai kiểu:
+
+| Kiểu | Ví dụ | Ai bảo trì | Đổi lại |
+|---|---|---|---|
+| Hàm Python tự viết | `failed_runs` gọi REST API của Airflow rồi lọc dòng lỗi trong log | Đội data | Kiểm soát chặt, nhưng phải tự viết cho từng service |
+| MCP server của service | `get_entity_lineage` của OpenMetadata | Cộng đồng OpenMetadata | Có sẵn, nhưng một server có cả tool ghi. Phải lọc chỉ lấy tool đọc |
+
+## Có cần vector hoá hay đưa metadata vào graph không
+
+Lab 10 dùng vector để tìm sản phẩm theo nghĩa, còn giá và tồn kho thì tra ở bảng vì đổi liên tục. Metadata cũng chia như vậy.
+
+| Loại metadata | Đặc điểm | Đưa cho agent bằng | Vector | Graph |
+|---|---|---|---|---|
+| Kiểm kê: file, bảng, số dòng, dung lượng | Có cấu trúc, đổi liên tục, phải chính xác | Gọi API hoặc `pg_catalog` lúc hỏi | Không. Con số vector hoá từ hôm qua là số sai hôm nay | Không |
+| Lịch sử job, log | Có cấu trúc, theo thời gian | REST API của Airflow, có bộ lọc | Không | Không |
+| Schema, mô tả bảng | Có cấu trúc và chữ | Tìm trên OpenMetadata | OpenMetadata đã có tìm kiếm. Tự vector hoá chỉ khi có hàng nghìn bảng | Không |
+| Lineage | Chính là một đồ thị | OpenMetadata | Không | OpenMetadata đã giữ lineage dạng đồ thị và trả về theo độ sâu |
+| Code SQL | Văn bản dài | Đọc theo đường dẫn file trong Gitea | Khi có hàng nghìn model, để tìm "đoạn code nào tính doanh thu" | Không |
+| Runbook, báo cáo sự cố | Văn bản | Ít thì nạp thẳng vào instruction | Khi có hàng trăm báo cáo sự cố, để tìm sự cố giống lần này | Không |
+
+Kết luận cho bộ lab: không cần dựng thêm vector database hay graph database cho metadata. Phần lớn metadata vận hành có cấu trúc và đổi liên tục, nên agent hỏi thẳng nguồn. Runbook ngắn nên nạp vào instruction.
+
+## Vì sao agent chỉ đọc
+
+| Lớp chặn | Cách làm |
+|---|---|
+| Tool | Không có tool ghi. `run_select` chỉ nhận câu bắt đầu bằng `SELECT` hoặc `WITH` |
+| Quyền database | Role `shop_ops` chỉ có `pg_read_all_data` và `pg_read_all_stats` |
+| Transaction | Mọi câu SQL chạy trong transaction chỉ đọc, giới hạn 15 giây |
+| MCP | MCP server của OpenMetadata có cả tool ghi như `create_entity`, `patch_entity`, `create_lineage`. `tool_filter` chỉ bật ba tool đọc |
+
+Lời dặn trong instruction có thể bị vượt qua, quyền và tool thì không.
+
+## Các bước
+
+**1. Bật nhóm `ops`.**
+
+```bash
+docker compose --profile ops up -d --build
+```
+
+OpenMetadata chạy migration vào database `openmetadata_db` trước, rồi mới khởi động server. Chờ tới khi `docker compose ps` báo `openmetadata` là `healthy`.
+
+| Dịch vụ | Địa chỉ | Đăng nhập |
+|---|---|---|
+| OpenMetadata | `http://localhost:8585` | `admin@open-metadata.org` / `admin` |
+| Airflow | `http://localhost:8080` | `admin` / `admin` |
+| Gitea | `http://localhost:3000` | `labadmin` / `labadmin123`, tạo ở bước 2 |
+
+**2. Đẩy code lên Gitea.**
+
+```bash
+bash scripts/gitea_setup.sh
+```
+
+Script tạo tài khoản `labadmin`, repo `shop-data-platform` và đẩy các thư mục `dbt`, `sql`, `pipeline`, `airflow`, `agents`, `semantic`, `cypher`, `metadata`. Không đẩy `data` và `.env`.
+
+**3. Chạy pipeline trong Airflow.** Mở Airflow, bật hai DAG:
+
+| DAG | Task | Lịch |
+|---|---|---|
+| `shop_pipeline` | `load_raw` → `dbt_build` → `sync_graph` | 6:00 hằng ngày |
+| `shop_reports` | `mart_customer_month`, `mart_hourly_orders` | Chạy tay |
+
+Bấm **Trigger** cho cả hai. `shop_pipeline` phải xanh cả ba task. `shop_reports` cố ý lỗi cả hai task: đó là hai job cho agent chẩn đoán. Đọc lỗi trong log và tự đoán nguyên nhân trước khi hỏi agent.
+
+**4. Nạp metadata vào OpenMetadata.**
+
+```bash
+docker compose exec -w /home/jovyan/labs/dbt jupyter dbt docs generate --profiles-dir .
+for w in postgres dbt postgres_lineage airflow; do
+  docker compose run --rm --entrypoint python om-ingest /labs/scripts/om_ingest.py $w
+done
+```
+
+`om_ingest.py` lấy token của `ingestion-bot` rồi chạy lệnh `metadata ingest` với file tương ứng. Mỗi workflow in `Success %: 100.0` ở cuối. Workflow `dbt` có vài chục cảnh báo: owner `lab` không có trong OpenMetadata, vì dbt ghi user database làm owner, và hai lệnh `on-run-end` không phải bảng. Bỏ qua được.
+
+Mở OpenMetadata, tìm `fct_order_item`, xem tab **Lineage**.
+
+**5. Đọc agent.** Mở `agents/shop_ops/agent.py` và `agents/shop_ops/runbook.md`. Agent có 8 hàm Python và một `McpToolset` nối tới `http://openmetadata:8585/mcp`. `McpToolset` chỉ đưa vào 3 tool đọc, nên model thấy tổng cộng 11 tool.
+
+**6. Hỏi agent.** Từ dòng lệnh:
+
+```bash
+docker compose exec jupyter python scripts/ask_agent.py shop_ops "<câu hỏi>"
+```
+
+Hoặc giao diện web: `docker compose exec jupyter adk web --host 0.0.0.0 --port 8000 agents`, mở `http://localhost:8000`, chọn `shop_ops`. Bấm vào từng bước để xem agent gọi tool nào.
+
+| Phần | Câu hỏi |
+|---|---|
+| A · Kiểm kê | `Bucket shop có những thư mục nào? Mỗi thư mục bao nhiêu file?` |
+| A · Kiểm kê | `Schema shop_mart có những bảng nào, bảng nào lớn nhất?` |
+| B · Code và lineage | `Bảng shop_mart.fct_order_item được tạo bởi file nào, đọc từ những bảng nào? Cột net_revenue tính thế nào?` |
+| B · Code và lineage | `Nếu dữ liệu shop_raw.returns bị sai thì những bảng và ứng dụng nào bị ảnh hưởng?` |
+| C · Job lỗi | `Có job nào lỗi trong Airflow không? Tìm nguyên nhân và đề xuất cách sửa.` |
+| D · Sử dụng | `Bảng nào trong shop_mart được đọc nhiều nhất? Bảng nào trong shop_ai chưa được đọc lần nào?` |
+
+So các tool agent gọi ở phần C với các bước của runbook.
+
+## Tự kiểm tra
+
+Lần chạy thử dùng model `gemini-3.1-flash-lite`.
+
+| Phần | Agent gọi | Kết quả |
+|---|---|---|
+| A · Bucket | `list_storage` | 14 thư mục: `raw/` chia theo bảng và `dt=`, `receipts/` 12 ảnh, `truth/` 4 file, `ai/` và `search_docs/` từ Lab 4 tới Lab 6 |
+| A · Bảng | `list_tables` | 6 bảng trong `shop_mart`, lớn nhất là `fct_order_item` với khoảng 3.775 dòng |
+| B · Bảng tạo thế nào | `search_metadata`, `get_entity_lineage`, `list_code_files`, `read_code_file` | File `dbt/models/marts/fct_order_item.sql`. Nguồn: `stg_order_items`, `stg_orders`, `shop_raw.returns`. `net_revenue` bằng 0 với đơn huỷ, còn lại là `gross_amount - line_discount - refund_amount` |
+| B · Ảnh hưởng | `get_entity_lineage`, runbook | Bảng: `fct_order_item` trực tiếp, `mart_daily_sales` và `shop_graph.bought` qua `fct_order_item`. Ứng dụng: `shop_analyst` vì metric tỷ lệ trả hàng, task `sync_graph` và tool mua kèm của cả hai agent vì graph |
+| C · Job lỗi | `failed_runs`, đọc DAG và hai file SQL trong Gitea, `describe_table`, `run_select`, `dry_run_sql` | Tìm đúng cả hai lỗi và hai file `sql/11a_broken.sql`, `sql/11b_broken.sql` |
+| D · Sử dụng | `list_tables` cho `shop_mart` và `shop_ai` | Bảng đọc nhiều nhất và các bảng có `seq_scan = 0`, không tự đề xuất xoá |
+
+Hai bản sửa agent đề xuất ở phần C:
+
+| Task | Nguyên nhân | Bản sửa |
+|---|---|---|
+| `mart_customer_month` | Cột `revenue` không có trong `fct_order_item` | Đổi thành `net_revenue`, theo quy ước trong runbook |
+| `mart_hourly_orders` | 498 trên 2.478 đơn ghi `order_ts` theo dạng `DD/MM/YYYY HH24:MI` | `CASE` chọn định dạng theo mẫu chuỗi rồi mới `to_timestamp` |
+
+**Kiểm lại bản sửa thứ hai trên dữ liệu thật.** `dry_run_sql` chạy `EXPLAIN`, chỉ kiểm cú pháp và tên cột, không đọc giá trị. Một bản sửa ép kiểu thẳng `order_ts::timestamp` vẫn qua `EXPLAIN`, nhưng chạy thật thì lỗi ở dòng `20/10/2026 14:06`. Chạy phần `SELECT` của bản sửa bằng role `shop_ops`:
+
+```bash
+docker compose exec -T postgres psql -U shop_ops -h localhost -d shop -c "SELECT sum(orders) FROM (<phần SELECT của bản sửa>) t"
+```
+
+Bản sửa đúng trả về 2.478, bằng số đơn trong `shop_raw.orders`. Runbook có bước 6 yêu cầu agent tự chạy kiểm tra này, nhưng agent không phải lúc nào cũng làm đủ. Người duyệt vẫn phải chạy lại trước khi sửa code.
+
+Câu "bảng tạo thế nào" so được với code: mở `dbt/models/marts/fct_order_item.sql`, công thức `net_revenue` ở dòng `CASE WHEN status = 'cancelled'`. Phần ứng dụng bị ảnh hưởng không nằm trong lineage của OpenMetadata, agent lấy từ bảng "Ứng dụng nào đọc bảng nào" trong runbook.
+
+Phần D phụ thuộc vào lịch sử truy vấn trên máy, nên danh sách bảng mỗi lần chạy có thể khác. Agent phải đọc đúng số `seq_scan` trong kết quả của `list_tables`.
+
+## Dễ sai
+
+- Hai lượt chạy `shop_pipeline` cùng lúc. `dbt build` đổi tên bảng khi tạo lại, hai lượt song song va nhau với lỗi `relation ... already exists`. DAG đặt `max_active_runs=1`.
+- Tạo view bằng SQL tay phụ thuộc vào model dbt. `dbt build` tạo lại view staging và bảng mart, kéo theo xoá view phụ thuộc. Task đọc view đó báo `relation ... does not exist`.
+- Tin `seq_scan = 0` là bảng không ai dùng. `dbt build` tạo lại bảng, và bộ đếm của `pg_stat_user_tables` tính từ lần tạo đó. Kết hợp với `pg_stat_statements` và lineage trước khi đề xuất xoá bảng.
+- Duyệt bản sửa chỉ vì đã qua dry run. `EXPLAIN` không phát hiện lỗi do giá trị.
+- Bật hết tool của MCP server. Agent khi đó tạo được entity và lineage giả trong catalog.
+- Cho agent một role có quyền ghi rồi dặn "chỉ đọc" trong instruction.
+
+## Nguồn
+
+- [OpenMetadata MCP server](https://docs.open-metadata.org/latest/how-to-guides/mcp)
+- [OpenMetadata: ingestion dbt](https://docs.open-metadata.org/latest/connectors/ingestion/workflows/dbt)
+- [Airflow REST API](https://airflow.apache.org/docs/apache-airflow/stable/stable-rest-api-ref.html)
+- [Gitea API](https://docs.gitea.com/api/1.27/)
+- [ADK: MCP tools](https://google.github.io/adk-docs/tools/mcp-tools/)
+- [pg_stat_statements](https://www.postgresql.org/docs/17/pgstatstatements.html)
+
+Đọc tiếp: [Lab 12](/vi/labs/lab-12).

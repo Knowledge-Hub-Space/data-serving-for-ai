@@ -1,0 +1,5 @@
+boto3==1.45.5
+psycopg[binary]==3.3.10
+neo4j==6.4.1
+dbt-core==1.12.8
+dbt-postgres==1.11.0

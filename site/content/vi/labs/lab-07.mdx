@@ -1,0 +1,117 @@
+---
+title: "[Serving] Lab 7 · Đồng bộ graph sang Neo4j"
+description: "Chọn đỉnh và cạnh bằng view dbt trên bảng mart, chép sang Neo4j bằng job đồng bộ chạy lại được, rồi hỏi theo quan hệ bằng Cypher."
+section: labs
+order: 12
+---
+
+## Mục đích
+
+Lab 6 đưa dữ liệu bảng sang dạng **vector** để tìm theo nghĩa. Lab này đưa dữ liệu bảng sang dạng thứ ba: **graph**, để hỏi theo quan hệ.
+
+Graph gồm **đỉnh** và **cạnh**. Ở đây đỉnh là khách, sản phẩm và nhà cung cấp. Cạnh là "khách mua sản phẩm" và "nhà cung cấp giao sản phẩm". Trợ lý ở Lab 10 dùng graph này để gợi ý mua kèm. Agent hỏi số liệu ở Lab 9 dùng nó cho câu hỏi mua kèm.
+
+## Vì sao cần
+
+Có những câu hỏi đi theo chuỗi quan hệ:
+
+- Khách mua áo phao P097 còn mua gì? Phải đi từ sản phẩm sang khách, rồi từ khách sang sản phẩm khác.
+- Khách từng trả hàng của NCC04 đang mua của nhà cung cấp nào khác? Phải đi qua bốn cạnh: nhà cung cấp, sản phẩm, khách, sản phẩm, nhà cung cấp.
+
+SQL trả lời được, nhưng mỗi bước là một lần JOIN bảng với chính nó. Cypher viết thẳng hình dạng của chuỗi quan hệ: `(sản phẩm)<-[:BOUGHT]-(khách)-[:BOUGHT]->(sản phẩm khác)`.
+
+## Graph là bản sao
+
+**Neo4j là database riêng**: node và cạnh phải được chép từ warehouse sang, và chép lại mỗi khi mart đổi. Vì vậy lab có thêm một **job đồng bộ**, và Lab 11 đưa job này vào DAG Airflow.
+
+Warehouse vẫn là nguồn sự thật. Graph trong Neo4j là bản sao, xoá đi và chạy lại job thì dựng lại được.
+
+## Luồng dữ liệu
+
+| Bước | Dạng dữ liệu | Nằm ở đâu | Làm bằng |
+|---|---|---|---|
+| 1 | View chọn cột cho từng loại đỉnh và cạnh | PostgreSQL, schema `shop_graph` | dbt, `models/graph` |
+| 2 | Node và cạnh | Neo4j | Notebook `07_sync_graph.ipynb`, hoặc task `sync_graph` trong Airflow |
+| 3 | Kết quả theo quan hệ | Neo4j Browser | Cypher |
+
+| Đỉnh hoặc cạnh | Nhãn | Từ view | Khoá |
+|---|---|---|---|
+| Đỉnh | `Customer` | `shop_graph.customer`: mã khách, thành phố, nguồn khách. Không có tên và email | `customer_id` |
+| Đỉnh | `Product` | `shop_graph.product`: tên, danh mục, giá niêm yết. Không có dòng `UNKNOWN` | `product_id` |
+| Đỉnh | `Supplier` | `shop_graph.supplier` | `supplier_id` |
+| Cạnh | `BOUGHT` | `shop_graph.bought`: mỗi cặp khách và sản phẩm một cạnh, có số đơn, số lượng, đã trả chưa, lần mua cuối | khách → sản phẩm |
+| Cạnh | `SUPPLIES` | `shop_graph.supplies` | nhà cung cấp → sản phẩm |
+
+## Thiết kế job đồng bộ
+
+| Yêu cầu | Cách làm |
+|---|---|
+| Chạy lại không nhân đôi | `MERGE` theo khoá, kèm ràng buộc `UNIQUE` trên khoá của từng loại đỉnh |
+| Nhanh | Gửi cả lô bằng `UNWIND $rows`, không gửi từng dòng |
+| Thứ đã biến mất khỏi mart cũng biến mất khỏi graph | Mỗi lần chạy có một `RUN_ID`, ghi vào thuộc tính `sync_run`. Cuối lượt, xoá node và cạnh mang `sync_run` cũ |
+| View không bị dbt xoá mất | View graph là model dbt. View tạo bằng SQL tay sẽ bị xoá theo khi dbt tạo lại bảng mart |
+
+## Các bước
+
+**1. Dựng view graph.**
+
+```bash
+docker compose exec -w /home/jovyan/labs/dbt jupyter dbt build --profiles-dir . --select graph
+```
+
+Chạy `sql/07a_graph_views.sql` để đếm số dòng của từng view.
+
+**2. Đồng bộ sang Neo4j.** Mở `notebooks/07_sync_graph.ipynb`, chạy từng mục:
+
+| Mục | Việc |
+|---|---|
+| 1. Cấu hình | Kết nối PostgreSQL và Neo4j, tạo `RUN_ID` |
+| 2. Khoá | Tạo ràng buộc `UNIQUE` cho `customer_id`, `product_id`, `supplier_id` |
+| 3. Khai báo đỉnh và cạnh | Mỗi nhãn ứng với một view, một câu `UNWIND ... MERGE` |
+| 4. Chạy đồng bộ | Đọc view, gửi theo lô |
+| 5. Xoá thứ đã biến mất | Xoá node và cạnh có `sync_run` khác `RUN_ID` |
+| 6. Tự kiểm tra | Đếm node và cạnh trong Neo4j, so với view |
+
+Chạy lại cả notebook lần nữa: số đếm không đổi.
+
+**3. Hỏi theo quan hệ.** Mở Neo4j Browser ở `http://localhost:7474`, đăng nhập `neo4j` / `labpassword`. Chạy từng câu trong `cypher/07b_graph_queries.cypher`:
+
+| Câu | Hỏi gì | Số bước trên graph |
+|---|---|---|
+| 1 | Khách mua áo phao P097 còn mua gì | 2 |
+| 2 | Khách từng trả hàng của NCC04 đang mua của nhà cung cấp nào khác | 4 |
+| 3 | Vẽ đường đi của câu 1 | 2 |
+
+Câu 3 trả về `path`, Neo4j Browser vẽ thành graph thay vì in bảng. Chạy `sql/07c_graph_sql.sql` để so câu 1 với bản SQL.
+
+**4. Đổi câu hỏi.** Sửa câu 1 để hỏi về P037. Sửa câu 2 để chỉ đếm khách đã mua từ hai đơn trở lên: đặt tên cạnh `-[b:BOUGHT]->` rồi thêm `AND b.so_don >= 2`.
+
+## Tự kiểm tra
+
+- View: 600 khách, 120 sản phẩm, 8 nhà cung cấp, 3.135 cạnh `BOUGHT`, 120 cạnh `SUPPLIES`.
+- Mục 6 của notebook in `ĐÚNG` cho cả năm số trên. Chạy lại notebook: số không đổi, không còn node hay cạnh cũ.
+- Câu 1: đứng đầu là P011 "Bộ pyjama basic be" và P013 "Áo phao dáng rộng xanh rêu", mỗi món 7 khách. Tiếp theo là P037 và P091, mỗi món 6 khách. Bản SQL ra đúng kết quả này.
+- Câu 2: NCC06 đứng đầu với 37 khách, NCC01 với 36 khách. Có 50 khách từng trả hàng của NCC04.
+
+## Vận hành trong production
+
+- Job đồng bộ chạy ngay sau `dbt build`, trong cùng DAG. Mart đổi mà job không chạy thì graph cũ đi so với warehouse.
+- Dữ liệu lớn thì chỉ đồng bộ phần đổi, theo thời điểm cập nhật, thay vì đọc lại cả view.
+- Thêm loại đỉnh hay cạnh mới, ví dụ "khách xem sản phẩm" từ log hành vi: thêm một view dbt và một dòng khai báo trong job.
+
+## Dễ sai
+
+- Không tạo ràng buộc `UNIQUE` trước khi `MERGE`. Neo4j vẫn chạy nhưng phải quét toàn bộ node cho mỗi dòng, và hai lượt chạy song song có thể tạo node trùng.
+- Chép cả khoá của hai đầu vào thuộc tính của cạnh. Thông tin đó đã nằm ở hai node.
+- Đưa tên và email khách vào node `Customer`. Graph là một cửa đọc dữ liệu mới, cũng phải phân quyền như bảng.
+- Build riêng một bảng mart, ví dụ `dbt run --select fct_order_item`. dbt tạo lại bảng, PostgreSQL xoá theo các view graph phụ thuộc vào nó, và lần đồng bộ sau báo `relation "shop_graph.bought" does not exist`. Build kèm các model phía sau bằng `--select fct_order_item+`.
+- Quên bỏ dòng `UNKNOWN` của `dim_product`. Mọi hàng không rõ mã sẽ thành một "sản phẩm" nối với rất nhiều khách.
+
+## Nguồn
+
+- [Cypher: MERGE](https://neo4j.com/docs/cypher-manual/current/clauses/merge/)
+- [Cypher: UNWIND](https://neo4j.com/docs/cypher-manual/current/clauses/unwind/)
+- [Ràng buộc trong Neo4j](https://neo4j.com/docs/cypher-manual/current/constraints/)
+- [Neo4j Python driver](https://neo4j.com/docs/python-manual/current/)
+
+Đọc tiếp: [Lab 8](/vi/labs/lab-08).

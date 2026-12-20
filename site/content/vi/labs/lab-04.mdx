@@ -1,0 +1,113 @@
+---
+title: "[AI Processor] Lab 4 · Trích thuộc tính sản phẩm bằng notebook"
+description: "Sáu bước của một AI processor tự viết: load, prompt, gọi model, xử lý kết quả, lưu file lên Ceph, nạp vào PostgreSQL. Lấy loại vải và hoàn cảnh mặc từ mô tả 120 sản phẩm."
+section: labs
+order: 9
+---
+
+## Mục đích
+
+Lab 3 và Lab 4 cùng một mục đích: dùng AI processor biến văn bản tự do thành cột dữ liệu. Hai lab chỉ khác cách làm.
+
+| | Lab 3 | Lab 4 |
+|---|---|---|
+| Dữ liệu | Bình luận của khách | Mô tả sản phẩm |
+| Cách làm | Hàm `shop_ai.generate` trong câu SQL | Notebook Python gọi Gemini qua SDK `google-genai` |
+| Ai lo các bước | Hàm SQL lo việc gọi model và trả kết quả về cột | Code tự lo từng bước, từ đọc dữ liệu tới ghi bảng |
+| Hợp khi | Dữ liệu đã ở warehouse, xử lý theo lô nhỏ | Cần kiểm soát từng bước, lưu bản gốc kết quả, chạy song song |
+
+Lab này đọc mô tả của 120 sản phẩm để lấy hai thuộc tính: **loại vải** và **hoàn cảnh mặc**.
+
+## Vì sao cần
+
+214 trên 496 lượt tìm trong `web_events` không ra sản phẩm nào. Cả 7 câu tìm gây ra số đó đều là hoàn cảnh mặc: "áo ấm đi Đà Lạt", "đồ đi biển", "váy dự tiệc cưới"… Cửa hàng có bán đồ cho những hoàn cảnh này, nhưng thông tin nằm trong đoạn mô tả, nên ô tìm kiếm không thấy.
+
+## Kết quả cần có
+
+Bảng `shop_ai.product_attribute`, mỗi sản phẩm một dòng:
+
+| Cột | Nghĩa |
+|---|---|
+| product_id | Mã sản phẩm, có sẵn |
+| chat_lieu | Vải gì, AI chép từ mô tả |
+| dip_dung | Hoàn cảnh mặc, AI chọn một trong 7 nhãn |
+| model, prompt_version, processed_at | Model nào, prompt nào, lúc nào sinh ra dòng này |
+
+| Nhãn | Nghĩa |
+|---|---|
+| giu_am | Mặc khi trời lạnh |
+| di_bien | Đi biển, du lịch hè |
+| tiec | Đi tiệc, sự kiện |
+| cong_so | Đi làm |
+| o_nha | Mặc ở nhà, đi ngủ |
+| the_thao | Tập thể thao |
+| hang_ngay | Mặc hằng ngày, không thuộc nhãn nào ở trên |
+
+Lab 6 thêm hoàn cảnh mặc vào đoạn văn để tạo vector. Nhờ vậy câu "áo ấm đi Đà Lạt" tìm ra áo len, áo hoodie.
+
+## Sáu bước của một AI processor
+
+Notebook `notebooks/04_product_attributes.ipynb` có đúng sáu mục theo thứ tự này:
+
+| Bước | Việc | Ở notebook này |
+|---|---|---|
+| 1 | Load dữ liệu | Đọc tên và mô tả từ `shop_stg.stg_products` |
+| 2 | Prompt | Câu lệnh cho model và schema đầu ra bằng pydantic. `dip_dung` khai báo `Literal` bảy nhãn |
+| 3 | Gọi model | Mỗi sản phẩm một lời gọi, `temperature=0`, bốn lời gọi song song. Gặp `429` thì chờ `retryDelay` rồi gọi lại |
+| 4 | Xử lý kết quả | Kiểm tra `product_id` trả về khớp sản phẩm đã gửi. Viết thường `chat_lieu`, bỏ chữ "vải" ở đầu. Dòng không đạt vào `failed` |
+| 5 | Lưu file | Ghi JSONL lên Ceph, `s3://shop/ai/product_attribute/run_date=YYYY-MM-DD/part-000.jsonl` |
+| 6 | Nạp vào PostgreSQL | Đọc lại đúng file đó, `TRUNCATE` rồi `COPY` vào `shop_ai.product_attribute` trong một transaction |
+
+Mục 7 nạp đáp án `product_truth` để chấm. Đáp án không đưa vào prompt.
+
+**Vì sao lưu file trước khi nạp bảng.** File giữ bản gốc của lần chạy, kèm model và phiên bản prompt. Bảng có hỏng thì nạp lại từ file, không phải gọi model lần nữa. Chỉ cần chạy lại phần Cấu hình, mục 6 và mục 7.
+
+## Các bước
+
+**1.** Mở `notebooks/04_product_attributes.ipynb` trong JupyterLab. Đọc prompt ở mục 2.
+
+**2.** Chạy từng mục theo thứ tự. Mục 3 gửi 120 lời gọi, mất vài phút vì giới hạn số lời gọi mỗi phút của khóa miễn phí.
+
+**3.** Chấm điểm:
+
+```bash
+docker compose exec -T postgres psql -U lab -d shop -f - < sql/04_attribute_check.sql
+```
+
+File in tỷ lệ đúng của từng thuộc tính, các dòng lệch, và số sản phẩm theo hoàn cảnh mặc.
+
+## Tự kiểm tra
+
+Lần chạy thử dùng model `gemini-3.1-flash-lite`.
+
+| Kiểm tra | Kết quả |
+|---|---|
+| Lời gọi | 120, 0 lỗi |
+| Dòng đạt ở mục 4 | 120 |
+| `chat_lieu` đúng | 116 trên 120, 96,7% |
+| `dip_dung` đúng | 120 trên 120, 100% |
+
+Bốn dòng lệch về chất liệu đều là quần jean: AI ghi `denim`, đáp án ghi `denim co giãn`. So khớp từng chữ nên tính là sai. Đọc lại các dòng lệch trước khi kết luận AI sai.
+
+Số sản phẩm theo hoàn cảnh mặc khớp đáp án ở cả 7 nhãn: `giu_am` 30, `cong_so` 20, `di_bien` 20, `hang_ngay` 20, `the_thao` 10, `tiec` 10, `o_nha` 10.
+
+## Vận hành trong production
+
+- Mỗi lần đổi prompt thì tăng `PROMPT_VERSION`. Dòng nào sinh từ prompt nào thì truy lại được.
+- Danh mục lớn thì chỉ gửi sản phẩm mới hoặc có mô tả đổi, thay vì gửi lại cả danh mục.
+- Mỗi lần chạy ghi một thư mục `run_date=` mới trên Ceph. Giữ các thư mục cũ để so kết quả giữa hai prompt.
+- Danh mục có hàng trăm nghìn sản phẩm thì gọi từng lời một sẽ chậm và dễ chạm giới hạn. Bước gọi model đổi sang [Batch Mode của Gemini API](https://ai.google.dev/gemini-api/docs/batch-mode): gửi một file nhiều yêu cầu, nhận một file kết quả. Năm bước còn lại giữ nguyên.
+
+## Dễ sai
+
+- Không kiểm tra `product_id` trả về. Kết quả đúng schema vẫn có thể gắn nhầm sản phẩm, và lỗi đó chỉ lộ ra khi so mã.
+- Mở kết nối PostgreSQL không có `autocommit=True` rồi chạy một câu `SELECT` trước. `pg.transaction()` lúc đó chỉ là savepoint trong một transaction ngầm, và dữ liệu biến mất khi kernel tắt. Notebook mở kết nối với `autocommit=True`.
+- Chạy quá nhiều lời gọi song song với khóa miễn phí. Phần lớn lời gọi sẽ nhận `429` và phải chờ.
+
+## Nguồn
+
+- [Gemini API: structured output](https://ai.google.dev/gemini-api/docs/structured-output)
+- [SDK google-genai](https://googleapis.github.io/python-genai/)
+- [psycopg: transaction](https://www.psycopg.org/psycopg3/docs/basic/transactions.html)
+
+Đọc tiếp: [Lab 5](/vi/labs/lab-05).

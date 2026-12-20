@@ -1,0 +1,24 @@
+version: 2
+# Staging: mỗi view sửa đúng một bảng raw.
+models:
+  - name: stg_orders
+    description: Đơn hàng đã bỏ dòng trùng, giữ bản mới nhất theo dt, order_ts đã ép kiểu.
+    columns:
+      - name: order_id
+        data_tests: [unique, not_null]
+      - name: order_ts
+        data_tests: [not_null]
+  - name: stg_order_items
+    description: Dòng hàng đã bỏ trùng. Mã sản phẩm không có trong danh mục gom về UNKNOWN.
+  - name: stg_customers
+    description: Mỗi khách một dòng, bản mới nhất, tên thành phố đã thống nhất.
+    columns:
+      - name: customer_id
+        data_tests: [unique, not_null]
+  - name: stg_products
+    description: Danh mục sản phẩm, đã sửa cách viết danh mục và bỏ rác trong mô tả.
+    columns:
+      - name: product_id
+        data_tests: [unique, not_null]
+  - name: stg_events
+    description: Sự kiện trên app và web. event_date tính theo giờ Việt Nam.

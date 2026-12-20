@@ -1,0 +1,20 @@
+# Câu truy vấn mẫu: câu hỏi hay gặp, đã chạy thử. Chạy bằng: mf query --saved-query <tên>
+saved_queries:
+  - name: doanh_thu_theo_thang
+    description: Doanh thu từng tháng.
+    query_params:
+      metrics: [doanh_thu]
+      group_by: ["TimeDimension('metric_time', 'month')"]
+
+  - name: ty_le_tra_theo_ncc_danh_muc
+    description: Tỷ lệ trả hàng theo nhà cung cấp và danh mục.
+    query_params:
+      metrics: [ty_le_tra_hang]
+      group_by: ["Dimension('product__supplier_id')", "Dimension('product__category')"]
+
+  - name: ly_do_binh_luan_tieu_cuc_theo_ncc
+    description: Lý do của bình luận tiêu cực, theo nhà cung cấp.
+    query_params:
+      metrics: [so_binh_luan]
+      group_by: ["Dimension('product__supplier_id')", "Dimension('review__ly_do')"]
+      where: ["{{ Dimension('review__cam_xuc') }} = 'tieu_cuc'"]

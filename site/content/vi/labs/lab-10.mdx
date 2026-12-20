@@ -1,0 +1,145 @@
+---
+title: "[AI Consumer] Lab 10 · Trợ lý mua sắm dùng vector, graph và bảng"
+description: "Một agent ADK với hai tool: tìm theo nghĩa trong Qdrant rồi tra giá, tồn kho ở PostgreSQL, và hỏi mua kèm trên Neo4j. Mỗi dạng dữ liệu trả lời đúng loại câu hỏi của nó."
+section: labs
+order: 15
+---
+
+## Mục đích
+
+Agent `shop_assistant` trả lời khách mua hàng. Mỗi câu hỏi cần một dạng dữ liệu khác nhau, đã dựng ở các lab trước:
+
+| Câu khách hỏi | Dạng dữ liệu | Nằm ở | Dựng ở |
+|---|---|---|---|
+| "Cần áo ấm đi Đà Lạt" | Vector | Qdrant, collection `products` | Lab 6 |
+| "Dưới 500 nghìn, còn size M" | Bảng | PostgreSQL, `dim_product` và `inventory` | Lab 2 |
+| "Mua món này thì nên mua kèm gì" | Graph | Neo4j | Lab 7 |
+
+Vector database không giữ giá và tồn kho, vì hai thông tin này đổi liên tục. Đồng bộ chúng sang Qdrant thì luôn có lúc lệch. Agent tra ở PostgreSQL mỗi lần khách hỏi.
+
+## Agent ADK chạy thế nào
+
+ADK (Agent Development Kit) là framework mã nguồn mở của Google để viết agent bằng Python. Một agent ADK có bốn phần:
+
+| Phần | Là gì | Trong trợ lý mua sắm |
+|---|---|---|
+| Model | LLM đọc câu hỏi, chọn tool, viết câu trả lời | Biến `AGENT_MODEL`, mặc định bằng `GEMINI_MODEL` |
+| Instruction | Vai trò và luật của agent | "Chỉ giới thiệu sản phẩm có trong kết quả". "Không tìm thấy thì nói là shop chưa có" |
+| Tool | Hàm Python agent được phép gọi. Tên hàm, tham số và docstring cho model biết khi nào gọi, truyền gì | `search_products(need, max_price)` và `bought_together(product_id)` |
+| `root_agent` | Biến ADK tìm để chạy, gom ba phần trên | `Agent(name="shop_assistant", model=..., instruction=..., tools=[...])` |
+
+Khi khách hỏi `Mình sắp đi Đà Lạt, cần áo ấm dưới 500 nghìn`, ADK chạy một vòng lặp:
+
+1. Model đọc câu hỏi, instruction và docstring của hai tool.
+2. Model quyết định gọi `search_products(need="áo ấm đi Đà Lạt", max_price=500000)`.
+3. ADK chạy hàm Python đó và đưa kết quả về cho model: tên, giá, size còn hàng của tối đa 5 món.
+4. Model viết câu trả lời từ kết quả. Nếu cần thêm thông tin, model gọi tiếp một tool khác rồi quay lại bước 3.
+
+Các câu hỏi sau trong cùng một **session** dùng được kết quả của câu trước. Hỏi tiếp `Còn size M không?` thì model đọc lại kết quả tool ở câu trước, không cần gọi tool lần nữa.
+
+Model không tự viết SQL hay gọi Qdrant. Nó chỉ chọn tool và tham số. Code bên trong tool mới chạm vào dữ liệu, và code đó do data engineer viết, review và kiểm soát quyền.
+
+## Hai tool
+
+**`search_products(need, max_price)`**
+
+1. Tạo vector cho lời khách bằng `gemini-embedding-001`, `task_type` là `RETRIEVAL_QUERY`, cùng model và số chiều với Lab 6.
+2. Lấy tối đa 30 sản phẩm gần nghĩa nhất từ Qdrant, chỉ giữ điểm cosine từ `MIN_SCORE` trở lên.
+3. Tra giá và size còn hàng ở PostgreSQL cho 30 mã đó, bỏ hàng vượt giá hoặc hết kho.
+4. Giữ thứ tự của Qdrant, trả về 5 sản phẩm đầu.
+
+**Vì sao cần ngưỡng.** Qdrant luôn trả về các điểm gần nhất, kể cả khi shop không bán thứ khách hỏi. Không có ngưỡng, câu "giày leo núi" nhận về 5 quần legging, và agent có thể giới thiệu chúng. Ngưỡng chọn bằng cách đo điểm của điểm đứng đầu và điểm thứ năm cho hai nhóm câu:
+
+| Nhóm câu | Ví dụ | Điểm cosine |
+|---|---|---|
+| Shop có bán | áo ấm đi Đà Lạt, đồ đi biển, váy dự tiệc cưới, quần áo tập gym, đồ công sở, đồ mặc ở nhà, áo khoác chống nước | Từ 0,711 tới 0,770 |
+| Shop không bán | giày leo núi, túi xách da, đồng hồ thông minh, kem chống nắng, nồi cơm điện, balo đi học, mũ bảo hiểm | Từ 0,600 tới 0,656 |
+
+`MIN_SCORE = 0.68` nằm giữa hai nhóm. Ngưỡng này chỉ đúng với `gemini-embedding-001` và mẫu văn bản của Lab 6. Đổi model hay mẫu văn bản thì đo lại bằng hai nhóm câu như trên.
+
+Giá và tồn kho tra ở PostgreSQL lúc khách hỏi, không lấy từ payload của Qdrant. Lời khách và giá đi vào câu SQL bằng tham số, không ghép chuỗi. Tool trả về danh sách rỗng thì instruction bảo agent nói shop chưa có, không gợi ý món khác.
+
+**`bought_together(product_id)`**
+
+Câu Cypher hai bước trên graph của Lab 7: sản phẩm ← khách → sản phẩm khác, đếm số khách, lấy 5 sản phẩm đầu. Mã sản phẩm đi vào bằng tham số `$pid`.
+
+## Các bước
+
+**1. Đọc agent.** Mở `agents/shop_assistant/agent.py`. Đọc instruction: chỉ giới thiệu sản phẩm có trong kết quả tool, không tìm thấy thì nói là shop chưa có.
+
+**2. Hỏi trên giao diện web.**
+
+```bash
+docker compose exec jupyter adk web --host 0.0.0.0 --port 8000 agents
+```
+
+Mở `http://localhost:8000`, chọn `shop_assistant`. Hỏi theo thứ tự trong **một phiên**:
+
+| Thứ tự | Câu hỏi | Tool phải gọi |
+|---|---|---|
+| 1 | `Mình sắp đi Đà Lạt, cần áo ấm dưới 500 nghìn` | `search_products` với `max_price` 500000 |
+| 2 | `Còn size M không?` | Không gọi tool, đọc lại kết quả của câu 1 |
+| 3 | `Mua kèm gì với áo phao P097?` | `bought_together` với `P097` |
+| 4 | `Shop có giày leo núi không?` | `search_products` |
+
+**3. Xem agent đã làm gì.** Bấm vào từng bước trong giao diện. Mỗi bước cho thấy tool nào được gọi, tham số gì, kết quả ra sao. Tắt `adk web` bằng Ctrl+C khi xong.
+
+Cùng bốn câu đó chạy được từ dòng lệnh. `--mot-phien` giữ mọi câu trong một session:
+
+```bash
+docker compose exec jupyter python scripts/ask_agent.py shop_assistant --mot-phien \
+  "Mình sắp đi Đà Lạt, cần áo ấm dưới 500 nghìn" "Còn size M không?" \
+  "Mua kèm gì với áo phao P097?" "Shop có giày leo núi không?"
+```
+
+**4. Kiểm câu trả lời bằng SQL.** Lấy tên sản phẩm agent gợi ý, tra giá và tồn kho theo size:
+
+```sql
+SELECT p.product_id, p.product_name, p.list_price,
+       string_agg(i.size || ':' || i.on_hand, ' ' ORDER BY i.size) AS ton_kho
+FROM shop_mart.dim_product AS p
+JOIN shop_raw.inventory AS i USING (product_id)
+WHERE p.product_name IN ('<tên sản phẩm 1>', '<tên sản phẩm 2>')
+GROUP BY 1, 2, 3;
+```
+
+## Tự kiểm tra
+
+Lần chạy thử dùng model `gemini-3.1-flash-lite`, bốn câu trong một phiên. Mỗi câu trả lời mất từ dưới 1 giây tới khoảng 3 giây.
+
+**Câu 1, áo ấm đi Đà Lạt.** Agent gọi `search_products` với `max_price` 500000 và giới thiệu 5 sản phẩm, size nêu riêng cho từng món:
+
+| Sản phẩm | Giá | Size còn hàng, theo tool |
+|---|---|---|
+| P014 Áo len dáng rộng đen | 400.000 | S, XL |
+| P074 Áo len Hàn Quốc hồng phấn | 370.000 | L, M, S, XL |
+| P051 Áo hoodie trẻ trung hồng phấn | 420.000 | L, M, S |
+| P099 Áo hoodie in hoạ tiết xanh rêu | 330.000 | L, M, S, XL |
+| P063 Áo hoodie tối giản hồng phấn | 300.000 | L, M, S, XL |
+
+Tên, giá và size trong câu trả lời khớp từng dòng với kết quả của tool. Model tự viết lại câu khách thành tham số `need`, nên hai lần hỏi cùng một câu có thể ra danh sách hơi khác nhau.
+
+**Câu 2, còn size M không.** Agent không gọi tool, đọc lại kết quả của câu 1 trong cùng phiên và trả về 4 món còn size M: P074, P051, P099, P063. P014 bị loại vì chỉ còn S và XL. Tra lại bằng câu SQL ở bước 4: cả 4 món đều có tồn kho size M lớn hơn 0.
+
+**Câu 3, mua kèm P097.** Tool trả về 5 sản phẩm: P011 và P013 cùng 7 khách, P037 và P091 cùng 6 khách, P010 có 5 khách. Agent nêu đúng 5 tên và giá. Hai món đầu khớp câu 1 của Lab 7.
+
+**Câu 4, giày leo núi.** Không sản phẩm nào đạt ngưỡng, tool trả về danh sách rỗng. Agent trả lời shop chưa có giày leo núi, không gợi ý món khác.
+
+Mỗi tên, giá và size trong câu trả lời phải có trong kết quả của tool. Thấy một con số không có trong kết quả tool nghĩa là agent đã bịa.
+
+## Dễ sai
+
+- Đưa giá và tồn kho vào payload của Qdrant cho đỡ một lần tra. Agent báo giá cũ, hoặc giới thiệu hàng đã hết.
+- Tạo vector cho câu hỏi bằng model hay số chiều khác với lúc tạo vector sản phẩm. Qdrant vẫn trả kết quả, nhưng kết quả vô nghĩa.
+- Không đặt ngưỡng điểm. Tìm theo nghĩa luôn ra một danh sách, kể cả với hàng shop không bán.
+- Lấy ngưỡng từ một bộ dữ liệu khác hay một model khác. Điểm cosine không so được giữa các model.
+- Ghép lời khách vào chuỗi SQL hay Cypher. Dùng tham số.
+- Để model tự tóm tắt size của nhiều món. Model dễ viết "đủ size S, M, L, XL" cho cả nhóm dù một món đã hết XL. Instruction yêu cầu nêu size riêng cho từng món, chép đúng `sizes_in_stock`.
+
+## Nguồn
+
+- [ADK: function tools](https://google.github.io/adk-docs/tools/function-tools/)
+- [Qdrant: query points](https://qdrant.tech/documentation/concepts/search/)
+- [Neo4j Python driver: execute_query](https://neo4j.com/docs/python-manual/current/query-simple/)
+
+Đọc tiếp: [Lab 11](/vi/labs/lab-11).

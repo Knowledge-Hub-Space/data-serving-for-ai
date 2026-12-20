@@ -1,0 +1,103 @@
+---
+title: "[AI Processor] Lab 5 · Đọc ảnh phiếu nhập kho"
+description: "Gửi 12 ảnh phiếu nhập từ Ceph cho Gemini, nhận lại đúng schema, rồi dùng SQL bắt phiếu cộng sai và bổ sung giá vốn còn thiếu."
+section: labs
+order: 10
+---
+
+## Mục đích
+
+Cùng sáu bước với Lab 4, nhưng đầu vào là **ảnh**. Kho nhận hàng kèm phiếu nhập giấy, được scan thành ảnh. Phiếu ghi nhà cung cấp, mã hàng, size, số lượng và giá vốn. Danh mục sản phẩm đang thiếu giá vốn của 3 sản phẩm, và thông tin đó nằm trên phiếu.
+
+Kết quả là bảng `shop_ai.goods_receipt_line`, mỗi dòng hàng trên phiếu một dòng.
+
+| Cột | Nguồn |
+|---|---|
+| receipt_id, receipt_date, supplier_id, printed_total | Phần đầu và cuối phiếu, AI đọc |
+| product_id, size, quantity, unit_cost | Từng dòng hàng, AI đọc |
+| source_uri | Đường dẫn ảnh gốc trên Ceph |
+| model, prompt_version, processed_at | Model nào, prompt nào, lúc nào |
+
+## Gửi ảnh cho model
+
+Gemini API không đọc được đường dẫn `s3://` trên Ceph. Notebook đọc nội dung ảnh từ Ceph rồi gửi kèm trong lời gọi bằng `Part.from_bytes`. Mỗi ảnh khoảng 45 KB, dưới giới hạn gửi kèm của API.
+
+## Khi dùng model chuyên biệt thay cho LLM
+
+Gemini làm được nhiều việc với một prompt. Với bài toán hẹp và lặp lại, model chuyên biệt thường ổn định hơn và tự host được. Luồng khi đó thêm một bước tiền xử lý:
+
+**Load dữ liệu → Tiền xử lý → Model chuyên biệt → Xử lý kết quả → Lưu file → Load vào warehouse**
+
+| Bước | Việc |
+|---|---|
+| Tiền xử lý | Đưa đầu vào về đúng dạng model cần: xoay và cắt ảnh, đổi kích thước, tách PDF thành từng trang |
+| Model chuyên biệt | Model chỉ làm một việc, nhận đầu vào và trả đầu ra theo định dạng cố định của nó |
+| Xử lý kết quả | Đổi đầu ra của model về schema của bảng đích. Với OCR, đầu ra là chữ kèm toạ độ, phải tự ghép thành dòng hàng |
+
+| Bài toán | Model chuyên biệt open source | Khi nào chọn thay cho LLM |
+|---|---|---|
+| Đọc chữ trên phiếu, hoá đơn | [Tesseract](https://github.com/tesseract-ocr/tesseract), [PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR) | Mẫu phiếu ít thay đổi, khối lượng lớn, dữ liệu không được rời hạ tầng |
+| Phân loại ảnh sản phẩm, phát hiện lỗi hàng | Model ảnh tự train trên dữ liệu đã gán nhãn | Có dữ liệu đã gán nhãn, cần kết quả ổn định |
+| Nhận dạng giọng nói | [Whisper](https://github.com/openai/whisper) | Việc phổ biến, cần chạy trên máy của mình |
+
+Bộ lab dùng Gemini vì chỉ có 12 phiếu, và một lời gọi trả về luôn dữ liệu đúng schema, không phải tự ghép chữ thành dòng hàng.
+
+## Thiết kế prompt
+
+- `Receipt` mô tả một phiếu: phần đầu, danh sách `Line`, tổng tiền in trên phiếu.
+- Prompt yêu cầu **chép lại, không tự tính, không tự sửa**. Phiếu cộng sai phải giữ nguyên để SQL phát hiện.
+- Ngày và số tiền viết kiểu Việt Nam, nên prompt nói rõ: dấu chấm là dấu ngăn hàng nghìn, ngày trên phiếu là ngày/tháng/năm.
+- Notebook không cộng tiền để kiểm tra phiếu. Phép đối chiếu nằm ở SQL, sau khi dữ liệu đã vào bảng.
+
+## Các bước
+
+**1.** Mở `notebooks/05_read_receipts.ipynb`, chạy từng mục.
+
+| Mục | Việc |
+|---|---|
+| 1 | Liệt kê ảnh trong `s3://shop/receipts/`, đọc nội dung |
+| 2 | Schema `Receipt`, `Line` và prompt |
+| 3 | Gửi từng ảnh kèm prompt |
+| 4 | Tách mỗi phiếu thành các dòng hàng, giữ `source_uri` |
+| 5 | Ghi JSONL lên `s3://shop/ai/goods_receipt_line/run_date=.../` |
+| 6 | Nạp vào `shop_ai.goods_receipt_line` |
+| 7 | Nạp đáp án `receipt_truth` |
+
+**2.** Đối chiếu:
+
+```bash
+docker compose exec -T postgres psql -U lab -d shop -f - < sql/05_receipts_check.sql
+```
+
+## Tự kiểm tra
+
+Lần chạy thử dùng model `gemini-3.1-flash-lite`.
+
+| Kiểm tra | Kết quả |
+|---|---|
+| Ảnh | 12 ảnh, 543 KB, 0 lỗi |
+| Dòng hàng | 42 |
+| Đọc đúng số lượng và giá vốn so với đáp án | 42 trên 42, 100% |
+| Phiếu có tổng in trên giấy khác tổng các dòng | PN007 của NCC07: in 31.060.000, cộng các dòng 30.060.000 |
+| Giá vốn lấy được từ phiếu cho sản phẩm còn thiếu | P018 297.000, P059 154.000, P094 556.000 |
+
+PN007 là phiếu cộng sai có chủ đích trong dữ liệu. AI chép đúng con số in trên giấy, SQL bắt được chỗ lệch. Nếu prompt cho AI tự cộng lại, lỗi trên giấy sẽ bị che mất.
+
+## Vận hành trong production
+
+- Ảnh mới vào thư mục `receipts/` thì chỉ gửi ảnh chưa có trong bảng, so theo `source_uri`.
+- Phiếu lệch tổng không tự sửa. Chuyển cho người xem lại, kèm `source_uri` để mở ảnh gốc.
+- Ảnh lớn hơn giới hạn gửi kèm thì tải lên Files API của Gemini trước, rồi gửi đường dẫn file.
+
+## Dễ sai
+
+- Cho model tự tính tổng. Phiếu sai trên giấy thành phiếu đúng trong bảng.
+- Đọc số tiền `1.250.000` thành số thập phân. Prompt phải nói dấu chấm là dấu ngăn hàng nghìn.
+- Bỏ `source_uri`. Một con số đáng ngờ không truy được về ảnh gốc.
+
+## Nguồn
+
+- [Gemini API: hiểu ảnh](https://ai.google.dev/gemini-api/docs/image-understanding)
+- [Gemini API: Files API](https://ai.google.dev/gemini-api/docs/files)
+
+Đọc tiếp: [Lab 6](/vi/labs/lab-06).

@@ -1,0 +1,203 @@
+# Toàn bộ hạ tầng của bộ lab. Mật khẩu trong file này chỉ dùng cho máy lab.
+# Mọi cổng chỉ mở trên 127.0.0.1: chỉ máy đang chạy lab truy cập được, máy khác trong mạng thì không.
+# Chạy từ thư mục labs:  docker compose up -d --build
+name: dp-lab
+
+x-lab-env: &lab-env
+  S3_ENDPOINT: http://ceph:7480
+  S3_ACCESS_KEY: labaccess
+  S3_SECRET_KEY: labsecret
+  BUCKET: shop
+  PGHOST: postgres
+  PGPORT: "5432"
+  PGUSER: lab
+  PGPASSWORD: lab
+  PGDATABASE: shop
+  QDRANT_URL: http://qdrant:6333
+  NEO4J_URI: bolt://neo4j:7687
+  NEO4J_USER: neo4j
+  NEO4J_PASSWORD: labpassword
+  # Model Gemini cho Lab 3, 4, 5 và các agent. Khóa miễn phí giới hạn số lời gọi theo từng model, xem Lab 0.
+  GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.1-flash-lite}
+
+services:
+  # Lưu file: Ceph một node, RGW mở S3 API.
+  ceph:
+    image: quay.io/ceph/ceph:v19
+    entrypoint: /start.sh
+    environment:
+      S3_ACCESS_KEY: labaccess
+      S3_SECRET_KEY: labsecret
+    volumes:
+      - ./ceph/start.sh:/start.sh:ro
+      - ceph-data:/var/lib/ceph
+    ports: ["127.0.0.1:7480:7480"]
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:7480"]
+      interval: 5s
+      retries: 60
+
+  # Warehouse: PostgreSQL, có PL/Python cho Lab 3.
+  postgres:
+    build: ./postgres
+    image: dp-lab-postgres
+    # pg_stat_statements ghi lại câu lệnh đã chạy: OpenMetadata đọc để dựng lineage và tần suất dùng bảng (Lab 11)
+    command: postgres -c shared_preload_libraries=pg_stat_statements -c pg_stat_statements.track=all
+    environment:
+      POSTGRES_USER: lab
+      POSTGRES_PASSWORD: lab
+      POSTGRES_DB: shop
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.1-flash-lite}
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro
+    ports: ["127.0.0.1:5432:5432"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "lab", "-d", "shop"]
+      interval: 5s
+      retries: 30
+
+  # Notebook, dbt, MetricFlow và agent chạy ở đây.
+  jupyter:
+    build: ./jupyter
+    image: dp-lab-jupyter
+    working_dir: /home/jovyan/labs
+    command: start-notebook.py --IdentityProvider.token=lab --ServerApp.root_dir=/home/jovyan/labs
+    environment:
+      <<: *lab-env
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GOOGLE_API_KEY: ${GEMINI_API_KEY:-}
+      GOOGLE_GENAI_USE_VERTEXAI: "FALSE"
+      AGENT_MODEL: ${AGENT_MODEL:-}   # để trống thì agent dùng GEMINI_MODEL
+    volumes:
+      - ./:/home/jovyan/labs
+    ports:
+      - "127.0.0.1:8888:8888"   # JupyterLab
+      - "127.0.0.1:8000:8000"   # giao diện agent (adk web)
+    depends_on:
+      ceph: {condition: service_healthy}
+      postgres: {condition: service_healthy}
+
+  # Vector database.
+  qdrant:
+    image: qdrant/qdrant:v1.20.4
+    volumes:
+      - qdrant-data:/qdrant/storage
+    ports: ["127.0.0.1:6333:6333"]
+
+  # Graph database.
+  neo4j:
+    image: neo4j:5.26.35-community
+    environment:
+      NEO4J_AUTH: neo4j/labpassword
+      NEO4J_server_memory_heap_max__size: 512m
+      NEO4J_server_memory_pagecache_size: 256m
+    volumes:
+      - neo4j-data:/data
+    ports:
+      - "127.0.0.1:7474:7474"   # Neo4j Browser
+      - "127.0.0.1:7687:7687"   # Bolt
+
+  # ---- Lab 11: vận hành. Chỉ bật khi cần:  docker compose --profile ops up -d ----
+
+  # Điều phối: chạy pipeline shop theo lịch, giữ lịch sử chạy và log của từng task.
+  airflow:
+    profiles: [ops]
+    build: ./airflow
+    image: dp-lab-airflow
+    command: standalone
+    environment:
+      <<: *lab-env
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:airflow@postgres/airflow_db
+      AIRFLOW__CORE__DAGS_FOLDER: /opt/airflow/labs/airflow/dags
+      AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+      AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_USERS: admin:admin
+      AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_PASSWORDS_FILE: /opt/airflow/labs/airflow/passwords.json
+      LABS: /opt/airflow/labs
+    volumes:
+      - ./:/opt/airflow/labs
+    ports: ["127.0.0.1:8080:8080"]
+    depends_on:
+      postgres: {condition: service_healthy}
+
+  # Kho code: repo của bộ lab, agent đọc code và lịch sử commit qua API.
+  gitea:
+    profiles: [ops]
+    image: gitea/gitea:1.27.3
+    environment:
+      GITEA__database__DB_TYPE: sqlite3
+      GITEA__security__INSTALL_LOCK: "true"
+      GITEA__server__ROOT_URL: http://localhost:3000/
+    volumes:
+      - gitea-data:/data
+    ports: ["127.0.0.1:3000:3000"]
+
+  # Search engine của OpenMetadata.
+  elasticsearch:
+    profiles: [ops]
+    image: docker.elastic.co/elasticsearch/elasticsearch:9.3.0
+    environment:
+      discovery.type: single-node
+      xpack.security.enabled: "false"
+      ES_JAVA_OPTS: -Xms512m -Xmx512m
+    volumes:
+      - es-data:/usr/share/elasticsearch/data
+    healthcheck:
+      test: "curl -s http://localhost:9200/_cluster/health | grep -qE 'green|yellow'"
+      interval: 10s
+      retries: 30
+
+  # Tạo bảng cho OpenMetadata trong PostgreSQL. Chạy một lần rồi dừng.
+  om-migrate:
+    profiles: [ops]
+    image: docker.getcollate.io/openmetadata/server:2.1.2
+    command: ./bootstrap/openmetadata-ops.sh migrate
+    environment: &om-env
+      DB_DRIVER_CLASS: org.postgresql.Driver
+      DB_SCHEME: postgresql
+      DB_PARAMS: sslmode=disable
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      DB_USER: openmetadata_user
+      DB_USER_PASSWORD: openmetadata_password
+      OM_DATABASE: openmetadata_db
+      ELASTICSEARCH_HOST: elasticsearch
+      ELASTICSEARCH_PORT: "9200"
+      SEARCH_TYPE: elasticsearch
+      PIPELINE_SERVICE_CLIENT_ENABLED: "false"   # ingestion chạy bằng lệnh, không cần Airflow riêng của OpenMetadata
+      SERVER_HOST_API_URL: http://openmetadata:8585/api
+      OPENMETADATA_HEAP_OPTS: -Xmx768m -Xms768m
+    depends_on:
+      postgres: {condition: service_healthy}
+      elasticsearch: {condition: service_healthy}
+
+  # Catalog, lineage, và MCP server cho agent vận hành.
+  openmetadata:
+    profiles: [ops]
+    image: docker.getcollate.io/openmetadata/server:2.1.2
+    environment: *om-env
+    ports: ["127.0.0.1:8585:8585"]
+    depends_on:
+      om-migrate: {condition: service_completed_successfully}
+    healthcheck:
+      test: "wget -q --spider http://localhost:8586/healthcheck"
+      interval: 10s
+      retries: 60
+
+  # Lệnh ingestion của OpenMetadata, chạy một lần mỗi khi cần:
+  # docker compose run --rm om-ingest ingest -c /labs/metadata/<file>.yaml
+  om-ingest:
+    profiles: [tools]   # không bật cùng up, chỉ chạy bằng docker compose run
+    image: docker.getcollate.io/openmetadata/ingestion:2.1.2
+    entrypoint: metadata
+    volumes:
+      - ./:/labs
+
+volumes:
+  ceph-data:
+  pg-data:
+  qdrant-data:
+  neo4j-data:
+  gitea-data:
+  es-data:

@@ -1,0 +1,23 @@
+# Kết nối lấy từ biến môi trường của container.
+# Hai target: lab là quyền của data engineer, analyst là role chỉ đọc mà agent ở Lab 9 dùng.
+shop:
+  target: "{{ env_var('DBT_TARGET', 'lab') }}"
+  outputs:
+    lab:
+      type: postgres
+      host: "{{ env_var('PGHOST') }}"
+      port: "{{ env_var('PGPORT') | int }}"
+      user: "{{ env_var('PGUSER') }}"
+      password: "{{ env_var('PGPASSWORD') }}"
+      dbname: "{{ env_var('PGDATABASE') }}"
+      schema: public
+      threads: 4
+    analyst:
+      type: postgres
+      host: "{{ env_var('PGHOST') }}"
+      port: "{{ env_var('PGPORT') | int }}"
+      user: shop_analyst
+      password: analyst
+      dbname: "{{ env_var('PGDATABASE') }}"
+      schema: public
+      threads: 1

@@ -1,0 +1,107 @@
+---
+title: "[Teardown] Lab 12 · Dọn dẹp"
+description: "Tắt stack, xoá volume dữ liệu và image, xoá khóa Gemini API. Nhìn lại bộ lab đã dựng được gì."
+section: labs
+order: 17
+---
+
+## Mục đích
+
+Gỡ mọi thứ bộ lab đã tạo trên máy và trên Google AI Studio, rồi nhìn lại bộ lab đã dựng được gì.
+
+| Thứ cần dọn | Ở đâu | Tốn gì khi để yên |
+|---|---|---|
+| Container | Docker | RAM và CPU khi đang chạy |
+| Volume dữ liệu: Ceph, PostgreSQL, Qdrant, Neo4j, Elasticsearch, Gitea | Docker | Đĩa |
+| Image của lab | Docker | Đĩa, khoảng 21 GB nếu đã bật nhóm `ops` |
+| Khóa Gemini API | Google AI Studio | Ai có khóa thì gọi được model dưới tên project của mình |
+
+Code, notebook, dữ liệu gốc và đáp án nằm trong repo, không bị ảnh hưởng.
+
+## Các bước
+
+Bước 1 và bước 3 xoá dữ liệu không khôi phục được.
+
+**1. Tắt stack và xoá volume.**
+
+```bash
+bash scripts/teardown.sh
+```
+
+Script in danh sách volume của project `dp-lab`, chạy `docker compose down -v` cho mọi nhóm dịch vụ, rồi in lại danh sách để thấy không còn volume nào.
+
+**2. Xoá image** nếu không chạy lại bộ lab nữa. Script không xoá image, để lần sau dựng nhanh.
+
+```bash
+docker image rm dp-lab-postgres dp-lab-jupyter dp-lab-airflow
+```
+
+Các image tải về như `quay.io/ceph/ceph:v19`, `neo4j`, `qdrant`, `openmetadata` xoá bằng `docker image rm <tên>`, hoặc `docker image prune -a` để xoá mọi image không có container dùng.
+
+**3. Xoá khóa Gemini API.** Vào [trang khóa API của AI Studio](https://aistudio.google.com/apikey), xoá khóa của bộ lab. Xoá luôn file `labs/.env`.
+
+## Tự kiểm tra
+
+- `docker compose ps -a` trong thư mục `labs` không còn container nào.
+- `docker volume ls --filter label=com.docker.compose.project=dp-lab` không còn dòng nào.
+- Trang khóa API của AI Studio không còn khóa của bộ lab.
+
+## Dễ sai
+
+- Chạy `docker compose down -v` khi còn định làm tiếp. Lệnh xoá volume, mất kết quả AI của Lab 3 tới Lab 6, phải gọi model lại từ đầu. Muốn tạm dừng thì dùng `docker compose --profile ops stop`.
+- Chạy `down -v` không kèm `--profile ops`. Container và volume của Airflow, Gitea, OpenMetadata, Elasticsearch còn nguyên. `teardown.sh` đã kèm mọi profile.
+- Xoá image nhưng giữ khóa API. Khóa mới là thứ cần xoá trước, vì ai có khóa cũng gọi được model dưới tên project của mình.
+
+## Nguồn
+
+- [docker compose down](https://docs.docker.com/reference/cli/docker/compose/down/)
+- [docker image prune](https://docs.docker.com/reference/cli/docker/image/prune/)
+- [Khóa Gemini API](https://ai.google.dev/gemini-api/docs/api-key)
+
+## Nhìn lại
+
+### Bốn dạng dữ liệu
+
+| Dạng | Trả lời câu hỏi | Dựng ở | Nằm ở | Consumer |
+|---|---|---|---|---|
+| Bảng | Con số chính xác, giá, tồn kho | Lab 1 tới 5 | PostgreSQL | Lab 9, 10, 11 |
+| Vector | Gần nghĩa với điều khách tả | Lab 6 | Qdrant, đồng bộ từ PostgreSQL | Lab 10 |
+| Graph | Liên quan với nhau qua quan hệ nào | Lab 7 | Neo4j, đồng bộ từ view dbt | Lab 9, 10 |
+| Semantic layer | Con số nghĩa là gì, tính thế nào | Lab 8 | MetricFlow, định nghĩa trong git | Lab 9 |
+
+Cả bốn dạng đều dựng từ cùng một warehouse. Đó là lý do Lab 2 đứng trước mọi bài AI: định nghĩa sai ở mart thì sai ở mọi dạng.
+
+### Ba vai của AI
+
+| Vai | Lab | AI làm gì | Ranh giới đặt ở đâu |
+|---|---|---|---|
+| Processor | 3, 4, 5 | Biến bình luận, mô tả, ảnh thành cột | Schema đầu ra cố định, đối chiếu với đáp án |
+| Consumer | 9, 10 | Trả lời người phân tích và khách | Chỉ thấy bảng được cấp, tham số hoá SQL, ngưỡng điểm tương đồng |
+| Operator | 11 | Đọc metadata để kiểm kê, lần lineage, chẩn đoán job lỗi | Chỉ đọc, người duyệt rồi mới sửa |
+
+### Câu hỏi tự trả lời
+
+1. Với mỗi bài toán trong [Câu hỏi kinh doanh và thiết kế giải pháp](/vi/labs/bai-toan): câu trả lời là gì, và con số nào chứng minh?
+2. Nếu dữ liệu lớn gấp 1.000 lần thì đổi gì trước?
+
+| Nhu cầu | Bắt đầu với | Chuyển khi |
+|---|---|---|
+| Gán nhãn văn bản trong SQL | Hàm `shop_ai.generate`, mỗi dòng một lời gọi | Hàng trăm nghìn dòng: chuyển sang job sáu bước như Lab 4, bước gọi model dùng Batch Mode |
+| Làm giàu dữ liệu bằng code | Notebook gọi model | Chạy hằng ngày: chuyển notebook thành task trong DAG Airflow |
+| Tìm theo nghĩa | Qdrant một node, đồng bộ cả collection | Hàng triệu vector: Qdrant nhiều node, đồng bộ theo `processing_time` |
+| Hỏi theo quan hệ | Neo4j, chép lại cả graph mỗi lần chạy | Graph lớn: chỉ chép phần đổi |
+| Một định nghĩa cho mọi người | MetricFlow gọi từ dòng lệnh | Nhiều công cụ BI cùng dùng: chạy semantic layer thành một dịch vụ |
+| Chạy agent | `adk web`, `adk api_server` trên máy | Nhiều người dùng: deploy API server sau một lớp xác thực, session lưu vào database |
+| Model | Gemini qua API | Dữ liệu không được rời hạ tầng: model tự host, các bước còn lại giữ nguyên |
+
+## Bộ lab đã dựng được gì
+
+| Phần | Lab | Kết quả |
+|---|---|---|
+| Nền dữ liệu | 1, 2 | File trên Ceph, warehouse PostgreSQL theo mô hình sao, một định nghĩa doanh thu, có test và mô tả |
+| AI processor | 3, 4, 5 | Bình luận, mô tả sản phẩm và ảnh phiếu nhập thành bảng, chấm điểm được với đáp án |
+| Dạng dữ liệu | 6, 7, 8 | Vector trong Qdrant, graph trong Neo4j, metric trong MetricFlow, đều dựng từ tầng mart |
+| AI consumer | 9, 10 | Agent hỏi số liệu qua semantic layer, trợ lý mua sắm ghép vector, graph và bảng |
+| AI operator | 11 | Agent đọc catalog, lineage, code và log để chẩn đoán job lỗi |
+
+Đọc lại: [Tổng quan](/vi).

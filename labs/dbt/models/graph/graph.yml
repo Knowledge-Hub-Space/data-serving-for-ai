@@ -1,0 +1,31 @@
+# Lab 7: chọn dữ liệu cho graph từ bảng mart. Mỗi view là một loại đỉnh hoặc cạnh.
+# Neo4j là database riêng: job đồng bộ đọc các view này rồi chép sang Neo4j.
+# Tên view trong PostgreSQL là alias: shop_graph.customer, shop_graph.bought, ...
+models:
+  - name: graph_customer
+    config: {alias: customer}
+    description: Đỉnh Customer của graph. Không có tên và email.
+    columns:
+      - name: customer_id
+        data_tests: [unique, not_null]
+  - name: graph_product
+    config: {alias: product}
+    description: Đỉnh Product của graph. Không có dòng UNKNOWN.
+    columns:
+      - name: product_id
+        data_tests: [unique, not_null]
+  - name: graph_supplier
+    config: {alias: supplier}
+    description: Đỉnh Supplier của graph.
+    columns:
+      - name: supplier_id
+        data_tests: [unique, not_null]
+  - name: graph_bought
+    config: {alias: bought}
+    description: Cạnh BOUGHT, mỗi cặp khách và sản phẩm một dòng, không tính đơn huỷ.
+    data_tests:
+      - dbt_utils_unique_pair:
+          arguments: {a: customer_id, b: product_id}
+  - name: graph_supplies
+    config: {alias: supplies}
+    description: Cạnh SUPPLIES, nhà cung cấp giao sản phẩm nào.

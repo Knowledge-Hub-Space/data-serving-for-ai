@@ -1,0 +1,105 @@
+---
+title: "[Serving] Lab 6 · Đồng bộ văn bản sang Qdrant để tìm theo nghĩa"
+description: "Warehouse giữ văn bản, Qdrant giữ vector. Xuất văn bản ra Ceph, tạo vector bằng gemini-embedding-001, ghi vào Qdrant, rồi tìm 7 câu đang ra 0 kết quả."
+section: labs
+order: 11
+---
+
+## Mục đích
+
+Đưa dữ liệu bảng sang dạng thứ hai: **vector**, để tìm theo nghĩa. Bảy câu tìm đang ra 0 sản phẩm, như "áo ấm đi Đà Lạt" hay "quần áo tập gym", phải ra đúng hàng.
+
+## Luồng dữ liệu
+
+| Bước | Dạng dữ liệu | Nằm ở đâu | Làm bằng |
+|---|---|---|---|
+| 1 | Văn bản tìm kiếm của từng sản phẩm | PostgreSQL, `shop_ai.product_search_doc` | `sql/06a_search_doc.sql` |
+| 2 | File JSONL, chỉ có văn bản | Ceph, `s3://shop/search_docs/products/` | Notebook, mục 2 |
+| 3 | Vector 3.072 chiều kèm payload | Qdrant, collection `products` | Notebook, mục 3 và 4, model `gemini-embedding-001` |
+| 4 | 5 sản phẩm gần nghĩa nhất | Qdrant | Notebook, mục 7 và 8 |
+
+## Qdrant không tự tạo vector
+
+**Qdrant chỉ lưu và tìm vector**, không gọi model. Notebook làm thay việc đó: ghép văn bản theo một mẫu cố định, gọi model embedding, rồi ghi vector kèm payload vào Qdrant.
+
+Nguyên tắc: **warehouse giữ dữ liệu gốc**. Bảng `product_search_doc` chỉ có văn bản. Collection trong Qdrant là bản sao, xoá đi thì dựng lại được từ bảng.
+
+## Thiết kế
+
+| Quyết định | Chọn | Vì sao |
+|---|---|---|
+| Văn bản đem đi tạo vector | `{product_name}. {description} Hoàn cảnh mặc: {hoan_canh_mac}` | Hoàn cảnh mặc lấy từ Lab 4, viết thành chữ thường dùng như "giữ ấm, trời lạnh" |
+| Model embedding | `gemini-embedding-001`, 3.072 chiều | Cùng model cho sản phẩm và câu hỏi |
+| `task_type` | `RETRIEVAL_DOCUMENT` cho sản phẩm, `RETRIEVAL_QUERY` cho câu hỏi | Model tạo vector khác nhau cho văn bản dài và câu hỏi ngắn |
+| Khoảng cách | Cosine | |
+| Id của điểm | `uuid5` từ mã sản phẩm | Qdrant nhận id số hoặc UUID. Cùng sản phẩm luôn ra cùng id, nên ghi lại thì bản mới thay bản cũ |
+| Payload | Các cột văn bản của bảng | Lọc theo `category` ngay lúc tìm |
+| Giá và tồn kho | Không đưa vào | Đổi thường xuyên. Agent ở Lab 10 tra ở PostgreSQL |
+
+Bảng có cột `processing_time`. Job hằng ngày chỉ lấy dòng có `processing_time` thuộc ngày hôm trước, phần còn lại giữ nguyên.
+
+## Các bước
+
+**1. Dựng bảng văn bản.**
+
+```bash
+docker compose exec -T postgres psql -U lab -d shop -f - < sql/06a_search_doc.sql
+```
+
+**2.** Mở `notebooks/06_sync_vectors.ipynb`, chạy từng mục:
+
+| Mục | Việc |
+|---|---|
+| 2 | Xuất 120 dòng ra Ceph |
+| 3 | Tạo collection `products` và payload index trên `category`, bỏ qua nếu đã có |
+| 4 | Đọc lại file trên Ceph, tạo vector theo lô 50 dòng, ghi vào Qdrant |
+| 5 | Đếm điểm trong collection |
+| 6 | Nạp 7 câu hỏi thử vào `shop_ai.search_truth` |
+| 7 | Tìm 7 câu, chấm bằng `product_truth` của Lab 4 |
+| 8 | Tìm "áo ấm đi Đà Lạt" kèm bộ lọc `category = Áo khoác` |
+
+**3.** Mở `http://localhost:6333/dashboard`, chọn collection `products`, xem một điểm: vector và payload nằm cạnh nhau.
+
+## Tự kiểm tra
+
+| Kiểm tra | Kết quả lần chạy thử |
+|---|---|
+| `product_search_doc` | 120 sản phẩm, 0 dòng thiếu mô tả |
+| Số điểm trong collection | 120. Chạy lại mục 4: vẫn 120 |
+| 7 câu tìm, mỗi câu 5 kết quả | 35 trên 35 kết quả đúng hoàn cảnh mặc |
+
+| Câu tìm | Đúng | Kết quả đầu |
+|---|---|---|
+| áo ấm đi Đà Lạt | 5/5 | Áo len, áo hoodie |
+| đồ mặc trời lạnh | 5/5 | Áo len, áo hoodie |
+| đồ đi biển | 5/5 | Quần short, váy maxi |
+| váy dự tiệc cưới | 5/5 | Đầm dạ hội |
+| đồ công sở nữ thanh lịch | 5/5 | Áo sơ mi |
+| đồ mặc ở nhà cho thoải mái | 5/5 | Bộ pyjama |
+| quần áo tập gym | 5/5 | Quần legging |
+
+Mục 8 chỉ trả về hàng trong danh mục Áo khoác: áo hoodie và áo phao, điểm tương đồng cosine khoảng 0,71.
+
+## Vận hành trong production
+
+- Job đồng bộ chạy sau khi Lab 4 cập nhật thuộc tính, chỉ lấy dòng đổi theo `processing_time`.
+- Đổi model embedding hay mẫu ghép văn bản thì xoá collection và nạp lại toàn bộ. Vector của hai model khác nhau không so được với nhau.
+- Sản phẩm bị xoá khỏi danh mục cũng phải xoá khỏi Qdrant, theo id `uuid5`.
+- Chạy theo lịch: chuyển mục 2 tới mục 4 của notebook thành một task trong DAG Airflow, đặt sau task cập nhật thuộc tính sản phẩm, giống cách `sync_graph` chạy sau `dbt_build` ở Lab 11.
+- Hạn mức của model embedding tính riêng với model sinh văn bản. Nạp lại cả danh mục lớn thì chia lô và chờ theo `retryDelay`, như hàm `embed` của notebook.
+
+## Dễ sai
+
+- Dùng cùng một `task_type` cho sản phẩm và câu hỏi. Tài liệu embedding của Gemini khuyên tách hai loại này cho bài toán tìm kiếm.
+- Dùng mã sản phẩm `P001` làm id. Qdrant từ chối id không phải số hay UUID.
+- Đưa giá vào payload rồi dùng giá đó để trả lời khách. Giá trong Qdrant cũ dần so với warehouse.
+- Gửi lô 50 văn bản liên tục với khóa miễn phí. Giới hạn là 100 văn bản mỗi phút, tính theo từng văn bản trong lô, nên lô thứ ba phải chờ. Hàm `embed` chờ đúng thời gian API báo rồi gọi lại.
+
+## Nguồn
+
+- [Qdrant: collections](https://qdrant.tech/documentation/concepts/collections/)
+- [Qdrant: lọc theo payload](https://qdrant.tech/documentation/concepts/filtering/)
+- [Qdrant: id của điểm](https://qdrant.tech/documentation/concepts/points/)
+- [Gemini API: embeddings](https://ai.google.dev/gemini-api/docs/embeddings)
+
+Đọc tiếp: [Lab 7](/vi/labs/lab-07).
