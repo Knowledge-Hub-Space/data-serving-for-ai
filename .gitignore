@@ -21,4 +21,3 @@ labs/agents/*/.adk/
 site/node_modules/
 site/.next/
 site/out/
-training/build/node_modules/
