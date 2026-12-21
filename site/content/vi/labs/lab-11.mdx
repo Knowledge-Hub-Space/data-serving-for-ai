@@ -2,7 +2,7 @@
 title: "[AI Operator] Lab 11 · Agent vận hành đọc metadata"
 description: "Bật OpenMetadata, Airflow và Gitea, nạp metadata và lineage, rồi dựng agent chỉ đọc để kiểm kê, lần lineage và chẩn đoán job lỗi."
 section: labs
-order: 16
+order: 17
 ---
 
 ## Mục đích
@@ -171,7 +171,7 @@ Lần chạy thử dùng model `gemini-3.1-flash-lite`.
 | A · Bucket | `list_storage` | 14 thư mục: `raw/` chia theo bảng và `dt=`, `receipts/` 12 ảnh, `truth/` 4 file, `ai/` và `search_docs/` từ Lab 4 tới Lab 6 |
 | A · Bảng | `list_tables` | 6 bảng trong `shop_mart`, lớn nhất là `fct_order_item` với khoảng 3.775 dòng |
 | B · Bảng tạo thế nào | `search_metadata`, `get_entity_lineage`, `list_code_files`, `read_code_file` | File `dbt/models/marts/fct_order_item.sql`. Nguồn: `stg_order_items`, `stg_orders`, `shop_raw.returns`. `net_revenue` bằng 0 với đơn huỷ, còn lại là `gross_amount - line_discount - refund_amount` |
-| B · Ảnh hưởng | `get_entity_lineage`, runbook | Bảng: `fct_order_item` trực tiếp, `mart_daily_sales` và `shop_graph.bought` qua `fct_order_item`. Ứng dụng: `shop_analyst` vì metric tỷ lệ trả hàng, task `sync_graph` và tool mua kèm của cả hai agent vì graph |
+| B · Ảnh hưởng | `get_entity_lineage`, runbook | Bảng: `fct_order_item` trực tiếp, `mart_daily_sales`, `shop_graph.bought` và `shop_feature.customer_features` qua `fct_order_item`. Bảng cuối chỉ có khi đã làm Lab 8b. Ứng dụng: `shop_analyst` vì metric tỷ lệ trả hàng, task `sync_graph` và tool mua kèm của cả hai agent vì graph |
 | C · Job lỗi | `failed_runs`, đọc DAG và hai file SQL trong Gitea, `describe_table`, `run_select`, `dry_run_sql` | Tìm đúng cả hai lỗi và hai file `sql/11a_broken.sql`, `sql/11b_broken.sql` |
 | D · Sử dụng | `list_tables` cho `shop_mart` và `shop_ai` | Bảng đọc nhiều nhất và các bảng có `seq_scan = 0`, không tự đề xuất xoá |
 

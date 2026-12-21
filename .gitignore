@@ -21,3 +21,6 @@ labs/agents/*/.adk/
 site/node_modules/
 site/.next/
 site/out/
+
+# Lab 8b: registry của Feast, sinh ra khi chạy feast apply
+labs/feature_repo/data/

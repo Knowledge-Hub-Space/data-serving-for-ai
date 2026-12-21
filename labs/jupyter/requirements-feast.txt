@@ -1,0 +1,4 @@
+# Lab 8b. Feast cần pandas 2, các lab khác dùng pandas 3, nên Feast có môi trường Python riêng.
+# Phiên bản đã chạy thử ngày 2026-12-21.
+feast[postgres]==0.69.0
+ipykernel

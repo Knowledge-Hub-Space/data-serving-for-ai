@@ -49,6 +49,7 @@ Bộ lab dựng một Data Platform cho bán lẻ thời trang đa kênh, rồi 
 | [6](https://knowledge-hub-space.github.io/data-serving-for-ai/vi/labs/lab-06/) | [Serving] Đồng bộ văn bản sang Qdrant để tìm theo nghĩa |
 | [7](https://knowledge-hub-space.github.io/data-serving-for-ai/vi/labs/lab-07/) | [Serving] Đồng bộ graph sang Neo4j |
 | [8](https://knowledge-hub-space.github.io/data-serving-for-ai/vi/labs/lab-08/) | [Serving] Semantic layer bằng dbt MetricFlow |
+| [8b](https://knowledge-hub-space.github.io/data-serving-for-ai/vi/labs/lab-08b/) | [Serving] Feature store cho model ML |
 | [9](https://knowledge-hub-space.github.io/data-serving-for-ai/vi/labs/lab-09/) | [AI Consumer] Agent hỏi số liệu qua semantic layer |
 | [10](https://knowledge-hub-space.github.io/data-serving-for-ai/vi/labs/lab-10/) | [AI Consumer] Trợ lý mua sắm dùng vector, graph và bảng |
 | [11](https://knowledge-hub-space.github.io/data-serving-for-ai/vi/labs/lab-11/) | [AI Operator] Agent vận hành đọc metadata |
@@ -67,7 +68,7 @@ Mọi lệnh chạy từ thư mục `labs`. Trước Lab 0, chép `labs/.env.exa
 | Thư mục | Nội dung |
 |---|---|
 | `site/` | Site Docframes: sổ giới thiệu, trang lab |
-| `labs/` | `compose.yaml`, dữ liệu, SQL, dbt, notebook, agent, DAG Airflow và script của bộ lab |
+| `labs/` | `compose.yaml`, dữ liệu, SQL, dbt, notebook, repo Feast, agent, DAG Airflow và script của bộ lab |
 
 ## 5. Deploy
 

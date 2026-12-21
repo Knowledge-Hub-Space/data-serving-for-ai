@@ -1,0 +1,135 @@
+---
+title: "[Serving] Lab 8b · Feature store cho model ML"
+description: "Dựng bảng feature của khách theo ngày bằng dbt, khai báo với Feast, lấy feature đúng thời điểm để train và đồng bộ giá trị mới nhất sang online store."
+section: labs
+order: 14
+---
+
+## Mục đích
+
+Lab 6, 7, 8 đưa dữ liệu ra cho agent và LLM. Lab này đưa dữ liệu ra cho **model ML**, dưới dạng **bảng feature**. Đây không phải dạng dữ liệu mới: vẫn là dạng bảng, chỉ khác ở cách model ML dùng nó.
+
+Feature là đặc trưng của một thực thể tại một thời điểm, dùng làm đầu vào cho model khi train và khi dự đoán. Ví dụ: số đơn của khách C0093 trong 30 ngày tính tới hết ngày 30/11.
+
+Lab trả lời bốn câu hỏi:
+
+1. Data Platform lưu feature ở đâu, trông thế nào.
+2. Lấy feature để train thế nào cho đúng thời điểm.
+3. Lấy sai thời điểm thì sao.
+4. Model gọi realtime đọc feature ở đâu, và giá trị đó mới tới lúc nào.
+
+Lab không train model. Bài toán mẫu là đoán khách có mua lại trong 30 ngày tới không, chỉ dùng để có bảng nhãn.
+
+## Feature khác metric và hồ sơ khách
+
+| | Metric | Hồ sơ khách | Feature |
+|---|---|---|---|
+| Đơn vị | Gộp theo chiều: doanh thu theo tháng, theo kênh | Một khách | Một khách tại một thời điểm |
+| Ví dụ | Doanh thu tháng 11 | Hạng thành viên, tổng chi tiêu hiện tại | Số đơn 30 ngày của C0093 tính tới hết 30/11 |
+| Ai đọc | Người, agent, qua semantic layer | Người: CSKH, marketing | Model ML |
+
+Bảng feature là dạng bảng, có thêm **trục thời gian**. Mỗi khách có nhiều dòng, mỗi ngày một dòng. Đọc lại một ngày cũ thì thấy đúng những gì model thấy được vào ngày đó.
+
+## Feature store gồm ba phần
+
+| Phần | Giữ gì | Dùng khi | Trong lab |
+|---|---|---|---|
+| Registry | Khai báo: entity, feature, bảng nguồn, cột thời gian | Mọi lúc | File `feature_repo/data/registry.db` |
+| Offline store | Toàn bộ lịch sử feature | Train model, chấm điểm hàng loạt | Bảng `shop_feature.customer_features` trong PostgreSQL |
+| Online store | Giá trị mới nhất của mỗi khách | Model dự đoán khi có request | Schema `feast_online` trong PostgreSQL |
+
+**Feast không tính feature.** Bảng feature do dbt dựng từ `fct_order_item`, như mọi bảng mart. Logic tính chỉ viết một lần, nằm trong Data Platform. Feast đọc bảng đó để làm hai việc:
+
+- Gắn feature vào bảng nhãn theo đúng thời điểm của từng dòng (point-in-time join).
+- Chép giá trị mới nhất sang online store (materialize).
+
+Online store được chép từ offline store, nên lúc train và lúc dự đoán dùng cùng một định nghĩa.
+
+## Luồng dữ liệu
+
+| Bước | Dạng dữ liệu | Nằm ở đâu | Làm bằng |
+|---|---|---|---|
+| 1 | Feature của khách theo ngày | PostgreSQL, schema `shop_feature` | dbt, `models/features` |
+| 2 | Khai báo entity và feature | `feature_repo/data/registry.db` | `feast apply`, đọc `feature_repo/features.py` |
+| 3 | Bảng train: nhãn và feature đúng thời điểm | DataFrame trong notebook | `get_historical_features` |
+| 4 | Giá trị mới nhất của mỗi khách | PostgreSQL, schema `feast_online` | `materialize` |
+| 5 | Feature của một khách khi có request | Kết quả trả về cho model | `get_online_features` |
+
+Bảng `customer_features` có một dòng cho mỗi khách, mỗi ngày từ 01/07 tới 14/12:
+
+| Cột | Ý nghĩa |
+|---|---|
+| `customer_id` | Entity |
+| `feature_ts` | Giá trị có hiệu lực từ 0 giờ ngày hôm sau, giờ Việt Nam |
+| `so_don_30_ngay`, `chi_tieu_30_ngay` | Số đơn không huỷ và doanh thu thuần trong 30 ngày |
+| `so_ngay_tu_lan_mua_cuoi` | Số ngày từ đơn gần nhất |
+| `tong_so_don` | Tổng số đơn từ trước tới ngày đó |
+
+## Các bước
+
+**1. Dựng lại image JupyterLab.** Feast cần pandas 2, các lab khác dùng pandas 3, nên Feast có môi trường Python riêng trong image. Chạy từ thư mục `labs`:
+
+```bash
+docker compose build jupyter
+docker compose up -d jupyter
+```
+
+Trong JupyterLab, danh sách kernel có thêm **Feast**.
+
+**2. Dựng bảng feature.**
+
+```bash
+docker compose exec -w /home/jovyan/labs/dbt jupyter dbt build --profiles-dir . --select features
+```
+
+Đọc `dbt/models/features/customer_features.sql`: dòng của ngày D chỉ dùng các đơn đặt tới hết ngày D.
+
+**3. Đọc khai báo.** Mở `feature_repo/feature_store.yaml` và `feature_repo/features.py`. File YAML nói ba phần của feature store nằm ở đâu. File Python khai báo entity `customer`, bảng nguồn, cột thời gian `feature_ts` và bốn feature.
+
+**4. Chạy notebook.** Mở `notebooks/08b_feature_store.ipynb`, kiểm tra kernel là **Feast**, chạy từng mục:
+
+| Mục | Việc |
+|---|---|
+| 1. Khai báo với Feast | `feast apply`: ghi registry, tạo bảng của online store |
+| 2. Câu 1 | Lịch sử feature của C0093 qua các ngày |
+| 3. Câu 2 | Bảng nhãn ở ba mốc 01/09, 01/10, 01/11. Feast gắn feature tại đúng mốc |
+| 4. Câu 3 | Gắn feature của ngày 14/12 cho mọi mẫu, so với câu 2 |
+| 5. Câu 4 | Đồng bộ sang online tới hết 30/11, đọc C0093. Đồng bộ tiếp tới 14/12, đọc lại |
+| 6. Tự kiểm tra | So online với dòng ngày 14/12 của offline |
+
+**5. Đổi câu hỏi.** Ở mục 2, đổi sang khách C0157. Ở mục 3, thêm mốc `2026-12-01`: mốc này không có đủ 30 ngày sau đó để biết nhãn, nên nhãn `mua_lai` sai. Bảng nhãn cũng cần đúng thời điểm như feature.
+
+## Tự kiểm tra
+
+- `dbt build`: 62.112 dòng, 516 khách, các test đều qua.
+- Câu 1: C0093 có `tong_so_don` 7 ngày 30/09, 15 ngày 31/10, 17 từ ngày 29/11. `so_ngay_tu_lan_mua_cuoi` là 0 ngày 29/11, 15 ngày 14/12.
+- Câu 2: 1.179 mẫu. Mốc 01/09 có 342 mẫu, 174 mẫu mua lại. Mốc 01/10 có 389 và 178. Mốc 01/11 có 448 và 221. Dòng C0093 ở mốc 01/10 có `tong_so_don` 7, đúng bằng dòng ngày 30/09 của câu 1.
+- Câu 3: 843 trên 1.179 mẫu có `tong_so_don` khác cách đúng. Nhóm mua lại có `tong_so_don` trung bình 3,93 theo cách đúng và 6,91 theo cách sai: cách sai đã đếm cả các đơn mua lại, tức là đáp án.
+- Câu 4: sau lần đồng bộ tới 30/11, C0093 có `so_ngay_tu_lan_mua_cuoi` 1, `chi_tieu_30_ngay` 3.035.000. Sau lần đồng bộ tới 14/12 là 15 và 1.460.000.
+- Mục 6 in `516/516 ĐÚNG`. Online store có 2.064 dòng: 516 khách, mỗi khách 4 feature.
+
+## Vận hành trong production
+
+- Thứ tự trong DAG: `dbt build` dựng bảng feature, rồi `materialize` chép sang online. Online chỉ mới tới lần `materialize` gần nhất.
+- Online store thường là database đọc theo key với độ trễ thấp, ví dụ Redis. Lab dùng PostgreSQL cho gọn.
+- Feature cần mới tới từng giây, ví dụ số lần xem sản phẩm trong 5 phút, phải tính từ stream. Bảng tính theo ngày như lab không đáp ứng được.
+- Thêm feature: thêm cột trong model dbt, khai báo trong `features.py`, chạy `feast apply`. Đổi công thức một feature là đổi đầu vào của mọi model đang dùng nó, nên đi qua review như đổi một metric.
+
+## Dễ sai
+
+- Gắn cho mọi mẫu train giá trị feature mới nhất. Model học cả thông tin xảy ra sau thời điểm dự đoán, như câu 3.
+- Cột thời gian không có múi giờ, hoặc lệch múi giờ. Feast so `feature_ts` với thời điểm của bảng nhãn, lệch 7 giờ là lấy nhầm ngày.
+- `ttl` ngắn hơn khoảng cách giữa hai lần cập nhật bảng. Mẫu nào rơi vào giữa hai lần cập nhật nhận giá trị rỗng.
+- Quên `materialize` sau khi dựng lại bảng feature. Model gọi online vẫn đọc giá trị cũ, không báo lỗi.
+- Kết nối PostgreSQL báo `server does not support SSL, but SSL was required`: cấu hình Feast mặc định đòi SSL, lab đặt `sslmode: disable`.
+- Chạy notebook bằng kernel Python 3 mặc định. Báo `No module named 'feast'`.
+
+## Nguồn
+
+- [Feast: kiến trúc](https://docs.feast.dev/getting-started/architecture)
+- [Feast: feature view](https://docs.feast.dev/getting-started/concepts/feature-view)
+- [Feast: point-in-time join](https://docs.feast.dev/getting-started/concepts/point-in-time-joins)
+- [Feast: PostgreSQL offline store](https://docs.feast.dev/reference/offline-stores/postgres)
+- [Feast: PostgreSQL online store](https://docs.feast.dev/reference/online-stores/postgres)
+
+Đọc tiếp: [Lab 9](/vi/labs/lab-09).

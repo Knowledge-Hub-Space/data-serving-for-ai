@@ -22,7 +22,7 @@ Bộ lab dựng một Data Platform cho bán lẻ thời trang đa kênh, đi t�
 | Nguồn, Ingestion, Storage | Đưa file nguồn lên lưu trữ và vào warehouse | 0, 1 |
 | Transform, dữ liệu có cấu trúc | Làm sạch, dựng mô hình sao, chốt định nghĩa chung | 2 |
 | Transform, AI processor | Đọc bình luận, trích thuộc tính từ mô tả, đọc ảnh phiếu nhập | 3, 4, 5 |
-| Mô hình dữ liệu | Thêm ba dạng dữ liệu: vector, graph, semantic layer | 6, 7, 8 |
+| Mô hình dữ liệu | Thêm ba dạng dữ liệu: vector, graph, semantic layer. Bảng feature cho model ML | 6, 7, 8, 8b |
 | Serving, AI consumer | Agent hỏi số liệu, trợ lý mua sắm | 9, 10 |
 | Vận hành, AI operator | Agent đọc metadata, lineage, log để vận hành hệ thống | 11 |
 
@@ -40,6 +40,7 @@ Bấm vào từng ô để xem vai trò của thành phần. Nhãn trên đườ
 | Vector | Qdrant |
 | Graph | Neo4j |
 | Semantic layer | dbt MetricFlow |
+| Feature store | Feast |
 | Agent | ADK |
 | Metadata, lineage | OpenMetadata |
 | Điều phối, code | Airflow, Gitea |

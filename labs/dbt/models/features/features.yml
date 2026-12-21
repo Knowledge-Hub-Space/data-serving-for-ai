@@ -1,0 +1,25 @@
+version: 2
+# Lab 8b: bảng feature cho model ML. Đây là offline store của Feast.
+models:
+  - name: customer_features
+    description: "Feature của khách theo ngày. Mỗi dòng là một khách tại cuối một ngày, chỉ tính từ các đơn đặt tới hết ngày đó. Khách chưa mua đơn nào trước ngày đó thì không có dòng."
+    data_tests:
+      - dbt_utils_unique_pair:
+          arguments: {a: customer_id, b: snapshot_date}
+    columns:
+      - name: customer_id
+        description: Mã khách, là entity của feature.
+        data_tests: [not_null]
+      - name: feature_ts
+        description: Thời điểm giá trị có hiệu lực, 0 giờ ngày hôm sau theo giờ Việt Nam. Feast dùng cột này để lấy giá trị đúng thời điểm.
+        data_tests: [not_null]
+      - name: snapshot_date
+        description: Ngày chốt số liệu.
+      - name: so_don_30_ngay
+        description: Số đơn không huỷ trong 30 ngày tính tới hết snapshot_date.
+      - name: chi_tieu_30_ngay
+        description: Tổng doanh thu thuần của các đơn đó, đơn vị đồng.
+      - name: so_ngay_tu_lan_mua_cuoi
+        description: Số ngày từ đơn gần nhất tới snapshot_date.
+      - name: tong_so_don
+        description: Tổng số đơn không huỷ từ trước tới hết snapshot_date.

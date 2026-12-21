@@ -15,12 +15,14 @@ Dữ liệu ecom gồm đơn hàng, sản phẩm, khách hàng, hành vi trên a
 
 | Dạng | Trả lời câu hỏi | Thành phần | Lab |
 |---|---|---|---|
-| **Bảng** | Con số chính xác, giá, tồn kho | PostgreSQL, mô hình sao dựng bằng dbt | 1, 2 |
+| **Bảng** | Con số chính xác, giá, tồn kho | PostgreSQL, mô hình sao dựng bằng dbt | 1, 2, 8b |
 | **Vector** | Gần nghĩa với điều khách tả | Qdrant | 6 |
 | **Graph** | Liên quan với nhau qua quan hệ nào | Neo4j | 7 |
 | **Semantic layer** | Con số nghĩa là gì, tính thế nào | dbt MetricFlow | 8 |
 
 Semantic layer khác ba dạng còn lại. Bảng, vector và graph đều chứa dữ liệu, đơn vị nhỏ nhất là một dòng, một vector, một node hay một cạnh. Semantic layer không chứa dữ liệu. Nó là lớp định nghĩa nghiệp vụ đặt trên tầng mart, tức dữ liệu đã sạch và phản ánh đúng nghiệp vụ. Mart tính sai thì semantic layer chỉ đặt tên đẹp cho một con số sai.
+
+Feature trong Lab 8b không phải một dạng riêng. Feature vẫn là bảng, có thêm trục thời gian: mỗi khách nhiều dòng, mỗi ngày một dòng. Khác ở cách dùng: model ML train trên đúng giá trị của từng thời điểm và dự đoán trên giá trị mới nhất, nên cần feature store để lấy đúng thời điểm và chép giá trị mới nhất sang online store.
 
 Cả bốn dạng đều dựng từ cùng một warehouse. **Metadata** là cửa thứ năm, dành cho AI operator. Metadata cũng có mô tả bảng và từ điển dữ liệu, nhưng phủ toàn bộ hệ thống: mọi tầng dữ liệu, schema, lineage, code, pipeline và lịch sử chạy job. Semantic layer chỉ nói về nghĩa nghiệp vụ của tầng mart.
 
@@ -68,6 +70,7 @@ Mọi dịch vụ chạy bằng một file `docker compose` trên máy. Chỉ c�
 | Thành phần | Nơi chạy |
 |---|---|
 | Ceph, PostgreSQL, Qdrant, Neo4j | Container, nhóm mặc định |
+| Feast | Môi trường Python riêng trong container `jupyter`, kernel **Feast** |
 | SQL | `psql` trong container `postgres` |
 | Notebook, dbt, MetricFlow, agent ADK | Container `jupyter`, mở JupyterLab ở `http://localhost:8888` |
 | Airflow, Gitea, OpenMetadata | Container, nhóm `ops`, chỉ bật ở Lab 11 |
@@ -85,7 +88,7 @@ Tên mỗi trang bắt đầu bằng nhãn giai đoạn trong ngoặc vuông, v�
 | 1. Dựng pipeline, đưa ra dạng bảng | `[Ingestion]`, `[Transform]` | Lab 1, 2 | File nguồn thành mô hình sao ở `shop_mart`, kèm test, mô tả bảng và cột |
 | 2. Đặt câu hỏi kinh doanh | `[Business]` | Câu hỏi kinh doanh | Biết câu nào bảng trả lời được, câu nào cần giai đoạn sau |
 | 3. Làm giàu dữ liệu | `[AI Processor]` | Lab 3, 4, 5 | Bình luận, mô tả, ảnh thành cột trong `shop_ai` |
-| 4. Thêm dạng dữ liệu cho AI | `[Serving]` | Lab 6, 7, 8 | Vector, graph và semantic layer, đều dựng từ warehouse |
+| 4. Thêm dạng dữ liệu cho AI | `[Serving]` | Lab 6, 7, 8, 8b | Vector, graph, semantic layer, và bảng feature cho model ML, đều dựng từ warehouse |
 | 5. Dùng dữ liệu | `[AI Consumer]` | Lab 9, 10 | Hỏi số liệu, trợ lý mua sắm |
 | 6. Vận hành | `[AI Operator]` | Lab 11 | Agent đọc metadata để kiểm kê, lần lineage, chẩn đoán job lỗi |
 | Dọn dẹp | `[Teardown]` | Lab 12 | Xoá container, volume và khóa API, nhìn lại |

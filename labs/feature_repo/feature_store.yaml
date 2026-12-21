@@ -1,0 +1,26 @@
+# Cấu hình Feast cho Lab 8b. Ba phần của một feature store:
+#   registry      : sổ khai báo entity, feature, bảng nguồn. Ở đây là một file.
+#   offline_store : nơi đọc lịch sử feature để train. Chính là PostgreSQL của Data Platform.
+#   online_store  : nơi giữ giá trị mới nhất cho model gọi realtime. Ở đây là schema feast_online.
+project: shop
+provider: local
+registry: data/registry.db
+offline_store:
+  type: postgres
+  host: ${PGHOST}
+  port: ${PGPORT}
+  database: ${PGDATABASE}
+  db_schema: shop_feature
+  user: ${PGUSER}
+  password: ${PGPASSWORD}
+  sslmode: disable   # PostgreSQL của lab không bật SSL
+online_store:
+  type: postgres
+  host: ${PGHOST}
+  port: ${PGPORT}
+  database: ${PGDATABASE}
+  db_schema: feast_online
+  user: ${PGUSER}
+  password: ${PGPASSWORD}
+  sslmode: disable   # PostgreSQL của lab không bật SSL
+entity_key_serialization_version: 3

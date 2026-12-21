@@ -24,6 +24,9 @@ models:
     graph:   # Lab 7: view để đồng bộ sang Neo4j
       +schema: shop_graph
       +materialized: view
+    features:   # Lab 8b: bảng feature, offline store của Feast
+      +schema: shop_feature
+      +materialized: table
     semantic:   # Lab 8: dựng sau khi Lab 3 có bảng review_insight
       +schema: shop_mart
       +materialized: table
